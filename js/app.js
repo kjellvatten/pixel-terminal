@@ -22,7 +22,7 @@ const state = {
 
 /* ---------- sound: short, quiet two-note triangle chirp (square wave got tiring) ---------- */
 let ac, sound = store.get('snd', 'on') === 'on';
-function blip(notes = [880, 1320]) {
+export function blip(notes = [880, 1320]) {
   if (!sound) return;
   ac ||= new AudioContext();
   const t = ac.currentTime;

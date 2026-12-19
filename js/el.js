@@ -1,5 +1,6 @@
 import { flowSummary, slotNow } from './lib.js';
 import { chart } from './chart.js';
+import { renderGrid } from './grid.js';
 
 const $ = s => document.querySelector(s);
 const AREAS = { SE1: 'Luleå', SE2: 'Sundsvall', SE3: 'Stockholm', SE4: 'Malmö' };
@@ -127,6 +128,11 @@ function demo() {
       borders: { 'SE1-FI': flow(900, 0), 'SE3-FI': flow(400, 1), 'SE1-NO4': flow(-300, 2), 'SE3-NO1': flow(-800, 3),
         'SE3-DK1': flow(300, 4), 'SE4-DK2': flow(500, 5), 'SE4-DE-LU': flow(400, 6), 'SE4-PL': flow(300, 1), 'SE4-LT': flow(500, 2),
         'SE2-SE3': flow(5200, 0), 'SE3-SE4': flow(2400, 1), 'SE1-SE2': flow(2600, 2) } },
+    europe: { date: 'demo', borders: Object.fromEntries([['NO-DK', 900], ['NO-NL', 600], ['NO-GB', 1000], ['NO-DE', 800], ['FI-EE', 700],
+      ['EE-LV', 400], ['LV-LT', 600], ['LT-PL', -200], ['DK-DE', 1200], ['DK-NL', 300], ['DE-NL', -900], ['DE-PL', 500], ['DE-CZ', 1100],
+      ['DE-AT', 1500], ['DE-CH', 900], ['DE-FR', -2200], ['DE-BE', 300], ['FR-BE', 1800], ['FR-GB', 2500], ['FR-ES', 1500], ['FR-IT', 3000],
+      ['FR-CH', 2100], ['NL-BE', 700], ['NL-GB', 500], ['AT-IT', 400], ['CH-IT', 2000], ['ES-PT', -600], ['PL-CZ', -300], ['CZ-AT', 900]]
+      .map(([k, lvl], i) => [k, Array.from({ length: 24 }, (_, h) => Math.round(lvl + 0.6 * Math.abs(lvl) * Math.sin(h / 4 + i)))])) },
   };
 }
 
@@ -135,13 +141,13 @@ async function load() {
     const r = await fetch('data/el.json', { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     state.data = await r.json();
-    $('#el-status').innerHTML = `elprisetjustnu.se · Svenska kraftnät · updated ${new Date(state.data.generated).toLocaleString('en-GB', { hour12: false })}`;
+    $('#el-status').innerHTML = `elprisetjustnu.se · Svenska kraftnät · Energy-Charts · updated ${new Date(state.data.generated).toLocaleString('en-GB', { hour12: false })}`;
   } catch {
     if (state.data) return; // keep what is shown through a failed refresh
     state.data = demo();
     $('#el-status').innerHTML = '<span class="neg">Demo data, no feed.</span> <span class="dim">Run scripts/fetch_el.py</span>';
   }
-  renderTiles(); renderPrices(); renderFlows();
+  renderTiles(); renderPrices(); renderFlows(); renderGrid(state.data);
 }
 
 $('#tiles').onclick = e => {

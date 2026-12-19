@@ -203,7 +203,7 @@ canvas.tall { height: 340px; }
 a.btn { text-decoration: none; }
 
 /* electricity page */
-.grid.el { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-areas: "tiles tiles" "price flow"; }
+.grid.el { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-areas: "tiles tiles" "price flow" "grid grid"; }
 #tiles { grid-area: tiles; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
 #p-price { grid-area: price; display: flex; flex-direction: column; }
 #pchart { flex: 1 1 0; height: auto; min-height: 340px; } /* fills the row the flow list sets */ #p-flow { grid-area: flow; display: flex; flex-direction: column; }
@@ -223,10 +223,29 @@ a.btn { text-decoration: none; }
 #p-flow #fchart { margin-top: 6px; }
 #p-flow .fill { min-height: 400px; margin-bottom: 10px; }
 @media (max-width: 1100px) {
-  .grid.el { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tiles" "price" "flow"; }
+  .grid.el { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tiles" "price" "flow" "grid"; }
   #tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #p-flow .fill { min-height: 330px; }
 }
 @media (max-width: 700px) { .bar { flex-wrap: wrap; gap: 10px 18px; } }
 #f-tip { line-height: 1.6; }
 #f-tip b { font: 600 12px Inter, sans-serif; color: var(--hi); }
+
+/* European power flow map */
+#p-grid { grid-area: grid; position: relative; }
+.gridwrap { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; }
+#g-wrap { margin: 0; }
+#gmap { display: block; width: 100%; aspect-ratio: 184 / 239; user-select: none; }
+.gside { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+#gchart { height: 240px; }
+.gside .fill { flex: 1 1 0; min-height: 200px; position: relative; }
+.gside .list { position: absolute; inset: 0; max-height: none; }
+.item.gflows { grid-template-columns: 1.4fr .8fr .8fr .8fr; }
+.item.gflows > span:not(:first-child) { text-align: right; }
+#g-tip { line-height: 1.6; }
+#g-tip b { font: 600 12px Inter, sans-serif; color: var(--hi); }
+#g-note a { color: var(--g); }
+@media (max-width: 900px) {
+  .gridwrap { grid-template-columns: minmax(0, 1fr); }
+  .gside .fill { flex: none; height: 360px; }
+}

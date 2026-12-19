@@ -118,6 +118,24 @@
     <canvas id="fchart" class="px"></canvas>
     <div id="f-tip" class="tip" hidden></div>
   </section>
+
+  <section class="panel" id="p-grid">
+    <h2 id="g-title">Power flows</h2>
+    <div class="gridwrap">
+      <div class="mapwrap" id="g-wrap">
+        <canvas id="gmap" aria-label="Map of power flows between European countries; the list beside it has the same numbers"></canvas>
+        <div id="g-tip" class="tip" hidden></div>
+      </div>
+      <div class="gside">
+        <div class="tabs" id="g-filter"><button class="btn on" data-f="SE">Sweden</button><button class="btn" data-f="">All Europe</button></div>
+        <div id="g-node" class="note" hidden></div>
+        <div class="dim" id="g-label"></div>
+        <canvas id="gchart" class="px"></canvas>
+        <div class="fill"><div id="g-list" class="list"></div></div>
+        <div class="note" id="g-note"></div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script type="module" src="js/app.js"></script>

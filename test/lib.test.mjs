@@ -90,6 +90,19 @@ test('valuePortfolio converts to the base currency, pence included', () => {
   assert.equal(pf.rows[2].missing, 'NO DATA');
 });
 
+test('gridBorders keeps Swedish zones, folds foreign zones into countries, and drops European copies of Swedish borders', async () => {
+  const { gridBorders } = await import('../js/lib.js');
+  const g = gridBorders({ borders: { 'SE3-NO1': [100, 100], 'SE1-NO4': [10, 10], 'SE1-NO1': [1, 1], 'SE4-DE-LU': [5, -5] } },
+    { borders: { 'DE-SE': [9, 9], 'DE-FR': [-300, 200] } });
+  assert.deepEqual(g, { 'SE3-NO': [100, 100], 'SE1-NO': [11, 11], 'SE4-DE': [5, -5], 'DE-FR': [-300, 200] });
+});
+
+test('borderEnergy splits the two directions and nets them', async () => {
+  const { borderEnergy } = await import('../js/lib.js');
+  const e = borderEnergy([1000, -500, 1000, -500, ...Array(20).fill(0)]); // hourly MW
+  assert.deepEqual(e, { ab: 2, ba: 1, net: 1 });
+});
+
 test('inFocus: index itself, tagged stocks, index holdings, the currency', () => {
   const f = { syms: new Set(['^OMX']), tags: new Set(['OMXS30']), cur: new Set(['SEK']) };
   const market = { 'VOLV-B.ST': { idx: ['OMXS30', 'OMXSPI'] }, 'SMALL.ST': { idx: ['FIRST NORTH'] } };

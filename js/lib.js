@@ -122,6 +122,31 @@ export function slotNow(t, now = Date.now()) {
   return s.findLastIndex(v => v <= now);
 }
 
+/* ---------- European power flow map ---------- */
+// Map node of a bidding zone: Swedish zones stay zones, others collapse to their country (NO1 -> NO, DE-LU -> DE).
+export const gridNode = z => (z.startsWith('SE') ? z : z.slice(0, 2));
+
+// Svenska kraftnät's Swedish borders + Energy-Charts' European borders -> {"A-B": MW series}, positive = A to B.
+// Borders touching Sweden come only from SVK, which splits them by Swedish zone.
+export function gridBorders(flows, europe) {
+  const out = {};
+  for (const [k, c] of Object.entries(flows?.borders || {})) {
+    const key = `${k.slice(0, 3)}-${gridNode(k.slice(4))}`;
+    out[key] = out[key] ? out[key].map((v, i) => v + (c[i] || 0)) : [...c];
+  }
+  for (const [k, c] of Object.entries(europe?.borders || {})) if (!k.split('-').includes('SE')) out[k] = c;
+  return out;
+}
+
+// Energy over the day each way: GWh from A to B, from B to A, and the net (A to B minus B to A).
+// shortcut: assumes a 24-hour day, so a DST day is off by one hour in 24; fine for a map.
+export function borderEnergy(c) {
+  const h = 24 / c.length;
+  let ab = 0, ba = 0;
+  for (const v of c) v > 0 ? (ab += v) : (ba -= v);
+  return { ab: (ab * h) / 1000, ba: (ba * h) / 1000, net: ((ab - ba) * h) / 1000 };
+}
+
 // Is symbol s part of the page filter f = { syms, tags, cur } (Sets: index symbols, market list names, currencies)?
 // A stock belongs when it carries one of the list tags or is a holding of one of the indexes.
 export function inFocus(f, s, q, market, holdings) {
