@@ -94,7 +94,7 @@ document.querySelectorAll('.tabs[data-group]').forEach(g => g.addEventListener('
   state[g.dataset.group] = b.dataset.v;
   if (g.dataset.group === 'range') store.set('range', b.dataset.v);
   // redraw only what the tab changes; the panel glow is kept for real data refreshes
-  ({ filter: renderList, range: () => { renderList(); renderChart(); drawMap(); renderMapList(); }, pfmode: addMode })[g.dataset.group]();
+  ({ filter: renderList, range: () => { renderList(); renderChart(); drawMap(); renderMapList(); }, pfmode: addMode })[g.dataset.group]?.(); // other groups (electricity) handle their own
 }));
 $('#search').oninput = e => { state.query = e.target.value.trim().toUpperCase(); renderList(); };
 
@@ -430,7 +430,7 @@ async function load() {
     const age = (Date.now() - new Date(data.generated)) / 60000;
     $('#status').innerHTML = `Yahoo Finance · updated ${new Date(data.generated).toLocaleString('en-GB', { hour12: false })}` +
       (age > 120 ? ' <span class="neg">stale</span>' : '') + (data.failed?.length ? ` <span class="dim">(${data.failed.length} missing)</span>` : '');
-    if (changed) { render(); document.querySelectorAll('.panel').forEach(p => p.classList.add('glitch')); }
+    if (changed) { render(); document.querySelectorAll('#v-mk .panel').forEach(p => p.classList.add('glitch')); }
   } catch {
     if (state.demo || state.generated) return; // keep real data through a failed refresh
     state.quotes = demoData(await (await fetch('symbols.json')).json()); state.demo = true;
@@ -444,6 +444,17 @@ async function load() {
 }
 
 function render() { renderList(); renderTape(); renderChart(); drawMap(); renderMapList(); renderFx(); renderPortfolio(); }
+
+/* ---------- views: markets and electricity share one page; #el in the URL picks electricity ---------- */
+function showView() {
+  const v = location.hash === '#el' ? 'el' : 'mk';
+  document.querySelectorAll('[data-for]').forEach(e => { e.hidden = e.dataset.for !== v; });
+  document.querySelectorAll('#views .btn').forEach(b => { const on = b.dataset.view === v; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  document.title = v === 'el' ? 'PIXEL-TERMINAL · ELECTRICITY' : 'PIXEL-TERMINAL';
+  if (v === 'el') import('./el.js'); // loaded on first visit only
+}
+addEventListener('hashchange', showView);
+showView();
 
 /* ---------- clock, cursor-lit background, boot ---------- */
 setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString('en-GB', { hour12: false }); }, 1000);

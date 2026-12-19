@@ -222,3 +222,5 @@ a.btn { text-decoration: none; }
   #p-flow .fill { min-height: 330px; }
 }
 @media (max-width: 700px) { .bar { flex-wrap: wrap; gap: 10px 18px; } }
+#f-tip { line-height: 1.6; }
+#f-tip b { font: 600 12px Inter, sans-serif; color: var(--hi); }
