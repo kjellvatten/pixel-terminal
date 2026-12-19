@@ -117,6 +117,10 @@ input, textarea {
 input:focus, textarea:focus { outline: none; border-color: var(--g); box-shadow: 0 0 0 3px rgba(var(--g-rgb), .15); }
 input::placeholder, textarea::placeholder { color: var(--dim); }
 #search { width: 100%; margin-bottom: 12px; }
+#idx-row { margin-bottom: 8px; }
+#idx-row .dd, #idx-row .ddb { width: 100%; }
+#idx-row .ddb { justify-content: space-between; }
+#idx-row .menu { right: 0; }
 #fx-amt { width: 110px; font: 20px VT323, monospace; padding: 4px 10px; }
 textarea { width: 100%; resize: vertical; font: 18px/1.2 VT323, monospace; }
 
@@ -152,6 +156,8 @@ textarea { width: 100%; resize: vertical; font: 18px/1.2 VT323, monospace; }
 .item:hover { background: rgba(var(--g-rgb), .07); }
 .item.sel { background: rgba(var(--g-rgb), .14); box-shadow: inset 2px 0 0 var(--g); }
 .item small { color: var(--dim); font-size: 11px; }
+#list .item > span:first-child { min-width: 0; }
+#list .item small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item.static { cursor: default; } .item.static:hover { background: none; }
 .cols4 { grid-template-columns: 1.2fr 1fr 1fr 1fr; }
 .cols6 { grid-template-columns: 1.1fr .7fr 1fr 1.1fr .8fr 1.1fr; }

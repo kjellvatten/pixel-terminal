@@ -18,7 +18,11 @@ from fetch import HEADERS
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BATCH = 20  # Yahoo's spark limit per request
 # Nasdaq Stockholm: Main Market + First North. Other markets get their own lister later.
-NORDIC = [("STO", "MAIN_MARKET", ".ST"), ("STO", "FIRST_NORTH", ".ST")]
+# The last field is the all-share index every stock on that list belongs to.
+NORDIC = [("STO", "MAIN_MARKET", ".ST", "OMXSPI"), ("STO", "FIRST_NORTH", ".ST", "FIRST NORTH")]
+# shortcut: hand-kept OMXS30 members (Dec 2026), reviewed each January and July; fetch from Nasdaq if it goes stale
+OMXS30 = set("""ABB ADDT-B ALFA ASSA-B ATCO-A ATCO-B AZN BOL EPI-A EQT ERIC-B ESSITY-B EVO GETI-B HEXA-B HM-B INVE-B
+LIFCO-B NDA-SE NIBE-B SAAB-B SAND SCA-B SEB-A SHB-A SKF-B SWED-A TEL2-B TELIA VOLV-B""".split())
 
 
 def get_json(url):
@@ -44,12 +48,14 @@ def yahoo_symbol(nasdaq_sym, suffix):
 
 def nordic_list():
     out = {}
-    for market, category, suffix in NORDIC:
+    for market, category, suffix, index in NORDIC:
         rows = rows_of(get_json(f"https://api.nasdaq.com/api/nordic/screener/shares?category={category}&tableonly=false&market={market}"))
         print(f"{market} {category}: {len(rows)} shares")
         for r in rows:
             if r.get("symbol"):
-                out[yahoo_symbol(r["symbol"], suffix)] = {"n": (r.get("fullName") or r["symbol"]).upper(), "currency": r.get("currency")}
+                sym = yahoo_symbol(r["symbol"], suffix)
+                idx = (["OMXS30"] if sym.removesuffix(suffix) in OMXS30 else []) + [index]
+                out[sym] = {"n": (r.get("fullName") or r["symbol"]).upper(), "currency": r.get("currency"), "idx": idx}
     return out
 
 

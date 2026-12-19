@@ -15,7 +15,7 @@ const store = { get: (k, d) => localStorage.getItem(`pt.${k}`) ?? d, set: (k, v)
 // whole-market stocks (data/market.json) are only searchable; the dashboard's own symbols win
 const Q = s => state.quotes[s] || state.market[s];
 const state = {
-  quotes: {}, market: {}, members: {}, holdings: {}, rates: {}, demo: false, filter: 'all', query: '', range: store.get('range', '1Y'), pfmode: 'date',
+  quotes: {}, market: {}, members: {}, holdings: {}, rates: {}, demo: false, filter: 'all', idx: 'ALL STOCKS', query: '', range: store.get('range', '1Y'), pfmode: 'date',
   sel: store.get('sel', '^GSPC'), from: store.get('from', 'USD'), to: store.get('to', 'EUR'),
   base: store.get('base', 'USD'), pf: store.get('pf', ''),
 };
@@ -96,8 +96,9 @@ document.querySelectorAll('.tabs[data-group]').forEach(g => g.addEventListener('
   state[g.dataset.group] = b.dataset.v;
   if (g.dataset.group === 'range') store.set('range', b.dataset.v);
   // redraw only what the tab changes; the panel glow is kept for real data refreshes
-  ({ filter: renderList, range: () => { renderList(); renderChart(); drawMap(); renderMapList(); }, pfmode: addMode })[g.dataset.group]?.(); // other groups (electricity) handle their own
+  ({ filter: () => { $('#idx-row').hidden = state.filter !== 'stock'; renderList(); }, range: () => { renderList(); renderChart(); drawMap(); renderMapList(); }, pfmode: addMode })[g.dataset.group]?.(); // other groups (electricity) handle their own
 }));
+$('#idx').onchange = e => { state.idx = e.target.value; renderList(); };
 $('#search').oninput = e => { state.query = e.target.value.trim().toUpperCase(); renderList(); };
 
 /* ---------- watchlist, tape, chart ---------- */
@@ -105,13 +106,15 @@ function select(sym, back = null) { state.back = back; state.sel = sym; store.se
 function renderList() {
   const hit = ([s, q]) => (state.filter === 'all' || q.kind === state.filter) &&
     (!state.query || s.includes(state.query) || (q.n || '').includes(state.query));
-  const rows = Object.entries(state.quotes).filter(hit);
-  const more = state.query ? Object.entries(state.market).filter(e => !state.quotes[e[0]] && hit(e)) : [];
-  const LIMIT = 50; // shortcut: first 50 market hits only; a virtual list if people scroll past that
+  const idx = state.filter === 'stock' ? state.idx : 'ALL STOCKS', inIdx = s => state.market[s]?.idx?.includes(idx);
+  const rows = idx === 'ALL STOCKS' || idx === 'WATCHLIST' ? Object.entries(state.quotes).filter(hit) : [];
+  const more = idx === 'WATCHLIST' || (idx === 'ALL STOCKS' && !state.query) ? [] :
+    Object.entries(state.market).filter(e => (idx === 'ALL STOCKS' ? !state.quotes[e[0]] : inIdx(e[0])) && hit(e)).map(([s, q]) => [s, state.quotes[s] || q]);
+  const LIMIT = idx === 'ALL STOCKS' ? 50 : 1000; // shortcut: a picked index lists in full; a virtual list if that gets slow
   $('#list').innerHTML = [...rows, ...more.slice(0, LIMIT)].map(([s, q]) => {
     const ch = change(q, state.range);
     return `<button class="item${s === state.sel ? ' sel' : ''}" data-s="${esc(s)}">
-      <span>${esc(q.n || s)}<br><small>${esc(s)}</small></span><span>${fmt(q.price)}</span><span class="${cls(ch)}">${sign(ch)}</span></button>`;
+      <span>${esc(q.n || s)}<br><small title="${esc(state.market[s]?.idx?.join(' · ') || '')}">${esc(s)}${state.market[s]?.idx ? ` · ${esc(state.market[s].idx[0])}` : ''}</small></span><span>${fmt(q.price)}</span><span class="${cls(ch)}">${sign(ch)}</span></button>`;
   }).join('') + (more.length > LIMIT ? `<div class="dim">${more.length - LIMIT} more, keep typing</div>` : '') || '<div class="dim">No match</div>';
 }
 $('#list').onclick = e => { const b = e.target.closest('.item'); if (b) select(b.dataset.s); };
@@ -163,14 +166,17 @@ function rangeBar(title, [lo, hi], price) {
 }
 function stockDetail(sym, q) {
   const st = stats(q);
-  const inIdx = Object.entries(state.holdings).flatMap(([i, list]) => list.filter(h => h[0] === sym).map(h => [i, h[1]]));
+  const inIdx = Object.entries(state.holdings).flatMap(([i, list]) => list.filter(h => h[0] === sym).map(h => [i, h[1]]))
+    .concat((state.market[sym]?.idx || []).filter(n => !(n === 'OMXS30' && state.holdings['^OMX']?.some(h => h[0] === sym))).map(n => [n, null]));
+  const all = inIdx.filter(([, w]) => w == null).map(([n]) => n); // whole-market lists, no weight known
   return `<div class="stats">
     ${rangeBar('Day range', st.day, q.price)}${rangeBar('52-week range', st.year, q.price)}
     <div class="stat"><h3>Performance</h3><div class="chips">${Object.entries(st.perf).map(([k, v]) => `<span><small>${k}</small>${chg(v)}</span>`).join('')}
       <span><small>vs 52W high</small>${chg(st.year[1] ? pct(q.price, st.year[1]) : null)}</span></div></div>
     <div class="stat"><h3>Volatility 1Y</h3><span class="v">${st.vol == null ? '--' : st.vol.toFixed(1) + '%'}</span></div>
-    <div class="stat"><h3>In indexes</h3>${inIdx.length ? inIdx.map(([i, w]) =>
-      `<div>${esc(state.quotes[i]?.n || i)} <span class="dim">${w.toFixed(1)}%</span></div>`).join('') : '<span class="dim">Not in any top-10 list</span>'}</div>
+    <div class="stat"><h3>In indexes</h3>${inIdx.length ? inIdx.filter(([, w]) => w != null).map(([i, w]) =>
+      `<div>${esc(state.quotes[i]?.n || i)} <span class="dim">${w.toFixed(1)}%</span></div>`).join('') +
+      (all.length ? `<div>${esc(all.join(' · '))}</div>` : '') : '<span class="dim">Not in any index list</span>'}</div>
   </div>`;
 }
 function fxDetail(q) {
@@ -436,7 +442,11 @@ async function load() {
       (age > 120 ? ' <span class="neg">stale</span>' : '') + (data.failed?.length ? ` <span class="dim">(${data.failed.length} missing)</span>` : '');
     const m = await fetch('data/market.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
     const mChanged = m && m.generated !== state.marketGenerated;
-    if (mChanged) Object.assign(state, { market: m.quotes, marketGenerated: m.generated });
+    if (mChanged) {
+      Object.assign(state, { market: m.quotes, marketGenerated: m.generated });
+      const names = [...new Set(Object.values(m.quotes).flatMap(q => q.idx || []))];
+      $('#idx').innerHTML = ['ALL STOCKS', 'WATCHLIST', ...names].map(n => `<option${n === state.idx ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    }
     if (changed || mChanged) { render(); document.querySelectorAll('#v-mk .panel').forEach(p => p.classList.add('glitch')); }
   } catch {
     if (state.demo || state.generated) return; // keep real data through a failed refresh
