@@ -17,21 +17,21 @@ const state = {
   base: store.get('base', 'USD'), pf: store.get('pf', ''),
 };
 
-/* ---------- sound: square-wave arpeggio on every click ---------- */
+/* ---------- sound: short, quiet two-note triangle chirp (square wave got tiring) ---------- */
 let ac, sound = store.get('snd', 'on') === 'on';
-function blip(notes = [660, 990, 1320, 1980]) {
+function blip(notes = [880, 1320]) {
   if (!sound) return;
   ac ||= new AudioContext();
   const t = ac.currentTime;
   notes.forEach((f, i) => {
-    const o = ac.createOscillator(), g = ac.createGain(), s = t + i * 0.035;
-    o.type = 'square'; o.frequency.setValueAtTime(f, s);
-    g.gain.setValueAtTime(0.05, s); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.07);
-    o.connect(g).connect(ac.destination); o.start(s); o.stop(s + 0.08);
+    const o = ac.createOscillator(), g = ac.createGain(), s = t + i * 0.03;
+    o.type = 'triangle'; o.frequency.setValueAtTime(f, s);
+    g.gain.setValueAtTime(0.025, s); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.05);
+    o.connect(g).connect(ac.destination); o.start(s); o.stop(s + 0.06);
   });
 }
 document.addEventListener('click', e => {
-  const el = e.target.closest('button, .btn, [role=option], canvas');
+  const el = e.target.closest('button, .btn, [role=option]');
   if (!el) return;
   blip();
   if (el.matches('.btn')) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
@@ -310,7 +310,7 @@ mapCv.addEventListener('mousemove', e => {
   tip.style.top = `${e.clientY - r.top + 14}px`;
 });
 mapCv.addEventListener('mouseleave', () => { mapHover = null; $('#maptip').hidden = true; drawMap(); });
-mapCv.addEventListener('click', e => { if (drag?.moved) return; const s = nearestIndex(e); if (s) select(s); });
+mapCv.addEventListener('click', e => { if (drag?.moved) return; const s = nearestIndex(e); if (s) { blip(); select(s); } });
 new ResizeObserver(drawMap).observe(mapCv);
 if (!REDUCED) setInterval(() => { blinkOn = !blinkOn; drawMap(); }, 700);
 
