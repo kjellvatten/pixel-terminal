@@ -13,10 +13,17 @@ Browsers can't call Yahoo Finance directly (it blocks cross-site requests), so `
 
 Settings → Pages → Source: **GitHub Actions**. Pages for a **private** repo needs a paid GitHub plan. On the free plan, make the repo public or run it locally.
 
+## Electricity page
+
+`el.html` (the **ELECTRICITY** switch in the header) shows Swedish spot prices for SE1–SE4 and Sweden's imports and exports. `scripts/fetch_el.py` writes `data/el.json` in the same GitHub job:
+
+- **Prices:** [elprisetjustnu.se](https://www.elprisetjustnu.se/elpris-api), 15-minute spot prices in öre/kWh excluding VAT and fees. Tomorrow's prices appear after the ~13:00 auction.
+- **Flows:** [Svenska kraftnät open data](https://data.svk.se/), physical flows per border (CC BY 4.0). It is updated daily with a delay of a few days, so the page shows the latest day available and its date.
+
 ## Run locally
 
 ```bash
-python3 scripts/fetch.py
+python3 scripts/fetch.py && python3 scripts/fetch_el.py
 ```
 
 ```bash

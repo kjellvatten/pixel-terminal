@@ -79,3 +79,23 @@ export function closeOn(q, date) {
   while (q.y1.t[i] >= t) i--;
   return q.y1.c[i];
 }
+
+// SVK border series ({"SE3-NO1": [MW out of SE3 per slot]}) -> per-country net export, Sweden's total, internal cuts.
+export function flowSummary(borders) {
+  const add = (a, b) => (a ? a.map((v, i) => v + (b[i] || 0)) : [...b]);
+  const out = { countries: {}, internal: {}, total: null };
+  for (const [k, c] of Object.entries(borders)) {
+    const to = k.slice(4); // keys are "SEn-XXX" with the Swedish zone first
+    if (to.startsWith('SE')) { out.internal[k] = c; continue; }
+    out.countries[to.slice(0, 2)] = add(out.countries[to.slice(0, 2)], c);
+    out.total = add(out.total, c);
+  }
+  return out;
+}
+
+// Index of the slot (ISO start times, evenly spaced) that contains now, or -1 when now is outside the day.
+export function slotNow(t, now = Date.now()) {
+  const s = t.map(Date.parse), step = s[1] - s[0] || 15 * 60e3;
+  if (!s.length || now < s[0] || now >= s.at(-1) + step) return -1;
+  return s.findLastIndex(v => v <= now);
+}
