@@ -15,7 +15,7 @@ const store = { get: (k, d) => localStorage.getItem(`pt.${k}`) ?? d, set: (k, v)
 // whole-market stocks (data/market.json) are only searchable; the dashboard's own symbols win
 const Q = s => state.quotes[s] || state.market[s];
 const state = {
-  quotes: {}, market: {}, members: {}, holdings: {}, rates: {}, meta: {}, lists: [], focus: null, demo: false, filter: 'all', idx: 'ALL STOCKS', query: '', range: store.get('range', '1Y'), pfmode: 'date',
+  quotes: {}, market: {}, members: {}, holdings: {}, rates: {}, meta: {}, focus: null, demo: false, filter: 'all', idx: 'ALL STOCKS', query: '', range: store.get('range', '1Y'), pfmode: 'date',
   sel: store.get('sel', '^GSPC'), from: store.get('from', 'USD'), to: store.get('to', 'EUR'),
   base: store.get('base', 'USD'), pf: store.get('pf', ''),
 };
@@ -101,7 +101,7 @@ document.querySelectorAll('.tabs[data-group]').forEach(g => g.addEventListener('
 $('#idx').onchange = e => { // the STK picker and a map click set the same page filter
   const v = e.target.value; state.idx = v;
   if (v === 'ALL STOCKS' || v === 'WATCHLIST') return state.focus ? setFocus(null) : renderList();
-  const c = state.lists.find(l => l.n === v)?.c || Object.values(state.meta).find(m => m.tag === v)?.c;
+  const c = Object.values(state.meta).find(m => m.tag === v)?.c;
   setFocus((c && foci(c).find(f => f.tags.length === 1 && f.tags[0] === v)) || { key: v, syms: [], tags: [v] });
 };
 function fillIdx() {
@@ -117,9 +117,9 @@ function renderList() {
     (!state.query || s.includes(state.query) || (q.n || '').includes(state.query));
   const idx = state.focus ? 'FILTER' : state.filter === 'stock' ? state.idx : 'ALL STOCKS', inIdx = s => state.market[s]?.idx?.includes(idx);
   const rows = ['ALL STOCKS', 'WATCHLIST', 'FILTER'].includes(idx) ? Object.entries(state.quotes).filter(hit) : [];
-  const more = idx === 'WATCHLIST' || (idx === 'ALL STOCKS' && !state.query) ? [] :
+  const more = idx === 'WATCHLIST' ? [] :
     Object.entries(state.market).filter(e => (idx === 'ALL STOCKS' || idx === 'FILTER' ? !state.quotes[e[0]] : inIdx(e[0])) && hit(e)).map(([s, q]) => [s, state.quotes[s] || q]);
-  const LIMIT = idx === 'ALL STOCKS' ? 50 : 1000; // shortcut: a picked index lists in full; a virtual list if that gets slow
+  const LIMIT = 1000; // shortcut: lists render in full (~750 Swedish stocks); a virtual list if more markets make it slow
   $('#list').innerHTML = [...rows, ...more.slice(0, LIMIT)].map(([s, q]) => {
     const ch = change(q, state.range);
     return `<button class="item${s === state.sel ? ' sel' : ''}" data-s="${esc(s)}">
@@ -201,15 +201,14 @@ function fxDetail(q) {
 
 /* ---------- page filter: a clicked index (or market list) narrows every panel to it ---------- */
 const F = (s, q) => !state.focus || inFocus(state.focus, s, q, state.market, state.holdings);
-// what a country offers: its map indexes, its market lists, and ALL <country> when there are several
+// what a country offers: its indexes, and ALL <country> when there are several
 function foci(country) {
-  const list = [...mapIndexes().filter(([s]) => state.meta[s]?.c === country).map(([s, q]) => ({ key: q.n, syms: [s], tags: state.meta[s].tag ? [state.meta[s].tag] : [] })),
-    ...state.lists.filter(l => l.c === country).map(l => ({ key: l.n, syms: [], tags: [l.n] }))];
+  const list = indexes().filter(([s]) => state.meta[s]?.c === country).map(([s, q]) => ({ key: q.n, syms: [s], tags: state.meta[s].tag ? [state.meta[s].tag] : [] }));
   if (list.length > 1) list.push({ key: `ALL ${country}`, syms: list.flatMap(f => f.syms), tags: list.flatMap(f => f.tags) });
   return list.map(f => ({ ...f, c: country }));
 }
-// map markers that stay lit: the filter's own indexes, or its country's when it is a market list
-const focusMarks = () => state.focus && new Set(state.focus.syms.size ? state.focus.syms : mapIndexes().filter(([s]) => state.meta[s]?.c === state.focus.c).map(([s]) => s));
+// indexes that stay lit on the map and in its list: every index of the filter's country, else the filter's own
+const focusMarks = () => state.focus && new Set(state.focus.c ? indexes().filter(([s]) => state.meta[s]?.c === state.focus.c).map(([s]) => s) : state.focus.syms);
 function setFocus(f) {
   state.focus = f && { ...f, syms: new Set(f.syms), tags: new Set(f.tags), cur: new Set() };
   if (f) {
@@ -232,7 +231,8 @@ const MW = LAND[0].length, MH = LAND.length;
 const mapCv = $('#map'), mapCtx = mapCv.getContext('2d');
 const view = { s: 1, x: 0, y: 0 }; // zoom factor and top-left corner, in map cells
 const cellOf = q => [Math.floor(((q.lon + 180) / 360) * MW), Math.floor(((84 - q.lat) / 144) * MH)];
-const mapIndexes = () => Object.entries(state.quotes).filter(([, q]) => q.kind === 'index' && q.lat != null);
+const indexes = () => Object.entries(state.quotes).filter(([, q]) => q.kind === 'index');
+const mapIndexes = () => indexes().filter(([, q]) => q.lat != null); // OMXSPI and First North share Sweden's marker
 let blinkOn = true, mapHover = null;
 const blinks = q => Math.abs(change(q, state.range)) >= (state.range === '1D' ? 1 : 10); // big movers blink
 function clampView() {
@@ -341,7 +341,7 @@ if (!REDUCED) setInterval(() => { blinkOn = !blinkOn; if (mapIndexes().some(([, 
 
 function renderMapList() {
   const marks = focusMarks();
-  const rows = mapIndexes().filter(([s]) => !marks || marks.has(s)).map(([s, q]) => [s, q, change(q, state.range)]).sort((a, b) => b[2] - a[2]);
+  const rows = indexes().filter(([s]) => !marks || marks.has(s)).map(([s, q]) => [s, q, change(q, state.range)]).sort((a, b) => b[2] - a[2]);
   const max = Math.max(...rows.map(r => Math.abs(r[2])), 0.01);
   $('#maplist').innerHTML = rows.map(([s, q, ch]) => {
     const n = Math.round((Math.abs(ch) / max) * 10);
@@ -501,7 +501,7 @@ async function load() {
     let syms;
     [state.holdings, state.rates, syms] = await Promise.all([get('holdings.json'), get('rates.json'), get('symbols.json')]);
     delete state.holdings._note;
-    state.meta = Object.fromEntries((syms.indexes || []).map(e => [e.s, e])); state.lists = syms.lists || [];
+    state.meta = Object.fromEntries((syms.indexes || []).map(e => [e.s, e]));
   }
   try {
     const r = await fetch('data/quotes.json', { cache: 'no-store' });

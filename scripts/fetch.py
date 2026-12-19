@@ -8,7 +8,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HEADERS = {"User-Agent": "Mozilla/5.0 (pixel-terminal)"}
@@ -26,6 +26,21 @@ def get_chart(sym, rng, interval):
             last = e
             time.sleep(1)
     raise last
+
+
+def get_json(url):
+    req = urllib.request.Request(url, headers={**HEADERS, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def nasdaq_year(orderbook_id, today=None):
+    """A year of daily closes from Nasdaq Nordic, in Yahoo's chart shape, for indexes Yahoo has no history for."""
+    today = today or date.today()
+    resp = get_json(f"https://api.nasdaq.com/api/nordic/instruments/{orderbook_id}/chart?assetClass=INDEXES"
+                    f"&fromDate={today - timedelta(days=365)}&toDate={today}")
+    pts = [(p["x"], p["y"]) for p in resp["data"]["CP"] if p.get("y") is not None]
+    return {"chart": {"result": [{"meta": {}, "timestamp": [t for t, _ in pts], "indicators": {"quote": [{"close": [c for _, c in pts]}]}}]}}
 
 
 def series(resp):
@@ -65,7 +80,10 @@ def main():
         for entry in symbols.get(key, []):
             sym = entry["s"]
             try:
-                quotes[sym] = build(entry, kind, get_chart(sym, "1d", "5m"), get_chart(sym, "1y", "1d"))
+                year = get_chart(sym, "1y", "1d")
+                if entry.get("nasdaq") and len(series(year)[2]) < 2:  # Yahoo keeps no history for First North's index
+                    year = nasdaq_year(entry["nasdaq"])
+                quotes[sym] = build(entry, kind, get_chart(sym, "1d", "5m"), year)
             except Exception as e:
                 failed.append(sym)
                 print(f"skip {sym}: {e}", file=sys.stderr)

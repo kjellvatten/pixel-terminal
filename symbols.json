@@ -11,6 +11,8 @@
     {"s": "^GDAXI", "n": "DAX", "lat": 50.1, "lon": 8.7, "c": "GERMANY"},
     {"s": "^FCHI", "n": "CAC 40", "lat": 48.9, "lon": 2.4, "c": "FRANCE"},
     {"s": "^OMX", "n": "OMXS30", "lat": 59.3, "lon": 18.1, "c": "SWEDEN", "tag": "OMXS30"},
+    {"s": "^OMXSPI", "n": "OMXSPI", "c": "SWEDEN", "tag": "OMXSPI"},
+    {"s": "^FNSESEKPI", "n": "FIRST NORTH", "c": "SWEDEN", "tag": "FIRST NORTH", "nasdaq": "IX14340"},
     {"s": "^STOXX50E", "n": "EURO STOXX 50", "lat": 45.5, "lon": 14.0, "c": "EUROZONE"},
     {"s": "^J203.JO", "n": "JSE ALL SHARE", "lat": -26.2, "lon": 28.0, "c": "SOUTH AFRICA"},
     {"s": "^TA125.TA", "n": "TA-125", "lat": 32.1, "lon": 34.8, "c": "ISRAEL"},
@@ -20,10 +22,6 @@
     {"s": "^KS11", "n": "KOSPI", "lat": 37.6, "lon": 127.0, "c": "SOUTH KOREA"},
     {"s": "^N225", "n": "NIKKEI 225", "lat": 35.7, "lon": 139.7, "c": "JAPAN"},
     {"s": "^AXJO", "n": "ASX 200", "lat": -33.9, "lon": 151.2, "c": "AUSTRALIA"}
-  ],
-  "lists": [
-    {"n": "OMXSPI", "c": "SWEDEN"},
-    {"n": "FIRST NORTH", "c": "SWEDEN"}
   ],
   "stocks": [
     {"s": "AAPL", "n": "APPLE"},

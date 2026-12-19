@@ -1,6 +1,8 @@
 import unittest
+from unittest import mock
 
-from fetch import build, member
+import fetch
+from fetch import build, member, series
 
 
 def resp(ts, closes, **meta):
@@ -27,6 +29,12 @@ class BuildTest(unittest.TestCase):
     def test_member_reads_meta(self):
         m = member(resp([1], [5.0], shortName="Apple Inc.", currency="USD", regularMarketPrice=6.0, chartPreviousClose=5.5))
         self.assertEqual(m, {"n": "Apple Inc.", "currency": "USD", "price": 6.0, "prev": 5.5})
+
+    def test_nasdaq_year_in_chart_shape(self):
+        cp = {"data": {"CP": [{"x": 100, "y": 1731.45}, {"x": 200, "y": None}, {"x": 300, "y": 1741.77}]}}
+        with mock.patch.object(fetch, "get_json", return_value=cp):
+            _, t, c = series(fetch.nasdaq_year("IX14340"))
+        self.assertEqual((t, c), ([100, 300], [1731.45, 1741.77]))
 
 
 if __name__ == "__main__":

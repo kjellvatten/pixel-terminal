@@ -34,7 +34,7 @@ Then open http://localhost:8000.
 
 ## Search the whole market
 
-The watchlist search also finds every stock on Nasdaq Stockholm (Main Market and First North). `scripts/fetch_market.py` gets the share list from Nasdaq's Nordic screener and the prices from Yahoo in batches of 20, into `data/market.json`, in the same GitHub job. Those stocks show up when you search, or under STK when you pick an index (OMXS30, OMXSPI, First North). They work in the portfolio too. The OMXS30 member list is hand-kept in that script.
+The watchlist search also finds every stock on Nasdaq Stockholm (Main Market and First North). `scripts/fetch_market.py` gets the share list from Nasdaq's Nordic screener and the prices from Yahoo in batches of 20, into `data/market.json`, in the same GitHub job. Those stocks are listed under STK (ALL STOCKS, or one index: OMXS30, OMXSPI, First North) and found by the search. OMXSPI and First North's all-share index are in the index list under the map too; Yahoo keeps no history for First North's, so its year comes from Nasdaq. They work in the portfolio too. The OMXS30 member list is hand-kept in that script.
 
 ## Change the symbols
 
