@@ -53,6 +53,7 @@ h2 { font: 600 12px/1 Inter, sans-serif; margin: 0 0 14px; color: var(--dim); le
 #p-watch { grid-area: watch; } #p-chart { grid-area: chart; } #p-map { grid-area: map; }
 #p-fx { grid-area: fx; } #p-port { grid-area: port; }
 #p-watch, #p-chart { display: flex; flex-direction: column; }
+#p-watch .tabs .btn { flex: 1; } /* the column layout stretches the tab bar; spread the buttons across it */
 /* takes the panel's leftover height without growing the grid row; its list scrolls inside */
 .fill { flex: 1 1 auto; position: relative; min-height: 200px; }
 .fill > .list { position: absolute; inset: 0; max-height: none; }
