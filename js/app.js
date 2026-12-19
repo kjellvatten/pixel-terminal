@@ -12,7 +12,7 @@ const cls = v => (v >= 0 ? 'pos' : 'neg');
 const store = { get: (k, d) => localStorage.getItem(`pt.${k}`) ?? d, set: (k, v) => localStorage.setItem(`pt.${k}`, v) };
 
 const state = {
-  quotes: {}, members: {}, holdings: {}, rates: {}, demo: false, filter: 'all', query: '', range: '1Y', mapRange: '1D',
+  quotes: {}, members: {}, holdings: {}, rates: {}, demo: false, filter: 'all', query: '', range: store.get('range', '1Y'),
   sel: store.get('sel', '^GSPC'), from: store.get('from', 'USD'), to: store.get('to', 'EUR'),
   base: store.get('base', 'USD'), pf: store.get('pf', ''),
 };
@@ -139,12 +139,14 @@ function dropdown(sel) {
 document.querySelectorAll('select').forEach(dropdown);
 
 /* ---------- tabs ---------- */
+document.querySelectorAll('[data-group=range] .btn').forEach(b => b.classList.toggle('on', b.dataset.v === state.range));
 document.querySelectorAll('.tabs').forEach(g => g.addEventListener('click', e => {
   const b = e.target.closest('.btn'); if (!b) return;
   g.querySelectorAll('.btn').forEach(x => x.classList.toggle('on', x === b));
-  state[{ filter: 'filter', range: 'range', maprange: 'mapRange' }[g.dataset.group]] = b.dataset.v;
+  state[g.dataset.group] = b.dataset.v;
+  if (g.dataset.group === 'range') store.set('range', b.dataset.v);
   // redraw only what the tab changes; the panel glow is kept for real data refreshes
-  ({ filter: renderList, range: () => { renderList(); renderChart(); }, maprange: () => { drawMap(); renderMapList(); } })[g.dataset.group]();
+  ({ filter: renderList, range: () => { renderList(); renderChart(); drawMap(); renderMapList(); } })[g.dataset.group]();
 }));
 $('#search').oninput = e => { state.query = e.target.value.trim().toUpperCase(); renderList(); };
 
@@ -251,9 +253,9 @@ function drawMap() {
     if (LAND[y][x] === '#') ctx.fillRect(sx(x), sy(y), dot, dot);
   ctx.font = '500 11px Inter, sans-serif';
   for (const [s, q] of mapIndexes()) {
-    const [cx, cy] = cellOf(q), ch = change(q, state.mapRange), col = ch >= 0 ? '95,255,136' : '255,92,92';
-    const big = s === mapHover || (blinkOn && Math.abs(ch) >= (state.mapRange === '1D' ? 1 : 10));
-    const a = Math.min(1, 0.45 + Math.abs(ch) / (state.mapRange === '1D' ? 2 : 20)), r = Math.min(7, Math.max(3.5, k * 1.2)) * (big ? 1.5 : 1);
+    const [cx, cy] = cellOf(q), ch = change(q, state.range), col = ch >= 0 ? '95,255,136' : '255,92,92';
+    const big = s === mapHover || (blinkOn && Math.abs(ch) >= (state.range === '1D' ? 1 : 10));
+    const a = Math.min(1, 0.45 + Math.abs(ch) / (state.range === '1D' ? 2 : 20)), r = Math.min(7, Math.max(3.5, k * 1.2)) * (big ? 1.5 : 1);
     const px = sx(cx + 0.5), py = sy(cy + 0.5);
     Object.assign(ctx, { fillStyle: `rgba(${col},${a})`, shadowColor: `rgb(${col})`, shadowBlur: big ? 14 : 6 });
     ctx.fillRect(Math.round(px - r), Math.round(py - r), Math.round(2 * r), Math.round(2 * r));
@@ -298,7 +300,7 @@ mapCv.addEventListener('mousemove', e => {
   if (s !== mapHover) { mapHover = s; drawMap(); }
   mapCv.style.cursor = s ? 'pointer' : view.s > 1 ? 'grab' : 'default';
   if (!s) { tip.hidden = true; return; }
-  const q = state.quotes[s], ch = change(q, state.mapRange);
+  const q = state.quotes[s], ch = change(q, state.range);
   tip.innerHTML = `${esc(q.n)} <b>${fmt(q.price)}</b> <span class="${cls(ch)}">${sign(ch)}</span>`;
   tip.hidden = false;
   tip.style.left = `${Math.min(e.clientX - r.left + 14, r.width - tip.offsetWidth)}px`;
@@ -310,7 +312,7 @@ new ResizeObserver(drawMap).observe(mapCv);
 if (!REDUCED) setInterval(() => { blinkOn = !blinkOn; drawMap(); }, 700);
 
 function renderMapList() {
-  const rows = mapIndexes().map(([s, q]) => [s, q, change(q, state.mapRange)]).sort((a, b) => b[2] - a[2]);
+  const rows = mapIndexes().map(([s, q]) => [s, q, change(q, state.range)]).sort((a, b) => b[2] - a[2]);
   const max = Math.max(...rows.map(r => Math.abs(r[2])), 0.01);
   $('#maplist').innerHTML = rows.map(([s, q, ch]) => {
     const n = Math.round((Math.abs(ch) / max) * 10);

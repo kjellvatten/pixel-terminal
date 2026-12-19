@@ -88,7 +88,7 @@ h2 { font: 600 12px/1 Inter, sans-serif; margin: 0 0 14px; color: var(--dim); le
 
 /* segmented controls */
 .tabs { display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 12px; border-radius: 9px; background: rgba(0, 0, 0, .35); border: 1px solid var(--line); }
-.row .tabs { margin-bottom: 0; }
+.row .tabs, .bar .tabs { margin-bottom: 0; }
 .tabs .btn { border: 0; background: none; padding: 5px 11px; border-radius: 6px; }
 .tabs .btn.on { background: var(--g); color: #04140a; font-weight: 600; box-shadow: 0 0 14px rgba(var(--g-rgb), .4); }
 

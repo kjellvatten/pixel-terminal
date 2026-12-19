@@ -16,6 +16,9 @@
   <span class="logo">PIXEL<span class="blink">_</span>TERMINAL</span>
   <span class="dot" aria-hidden="true"></span>
   <span id="status">CONNECTING...</span>
+  <div class="tabs" data-group="range" aria-label="Time range for the whole dashboard">
+    <button class="btn" data-v="1D">1D</button><button class="btn" data-v="1M">1M</button><button class="btn" data-v="1Y">1Y</button>
+  </div>
   <span id="clock"></span>
   <button id="snd" class="btn" aria-pressed="true">SND:ON</button>
 </header>
@@ -35,9 +38,6 @@
     <h2 id="c-title">Chart</h2>
     <div class="row">
       <span id="c-price" class="big"></span><span id="c-chg"></span>
-      <div class="tabs push" data-group="range">
-        <button class="btn" data-v="1D">1D</button><button class="btn" data-v="1M">1M</button><button class="btn on" data-v="1Y">1Y</button>
-      </div>
     </div>
     <canvas id="chart" class="px tall"></canvas>
     <div class="fill"><div id="detail" class="list"></div></div>
@@ -47,9 +47,6 @@
     <h2>World indexes</h2>
     <div class="row">
       <span class="dim">Scroll to zoom · drag to move · double-click to reset</span>
-      <div class="tabs push" data-group="maprange">
-        <button class="btn on" data-v="1D">1D</button><button class="btn" data-v="1M">1M</button><button class="btn" data-v="1Y">1Y</button>
-      </div>
     </div>
     <div class="mapwrap"><canvas id="map" class="px"></canvas><div id="maptip" class="tip" hidden></div></div>
     <div id="maplist" class="list short"></div>
