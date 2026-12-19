@@ -1,4 +1,4 @@
-import { slice, change, convert, parsePortfolio, align, pct, stats } from './lib.js';
+import { slice, change, convert, parsePortfolio, align, pct, stats, closeOn } from './lib.js';
 import { LAND } from './worldmap.js';
 
 const $ = s => document.querySelector(s);
@@ -12,7 +12,7 @@ const cls = v => (v >= 0 ? 'pos' : 'neg');
 const store = { get: (k, d) => localStorage.getItem(`pt.${k}`) ?? d, set: (k, v) => localStorage.setItem(`pt.${k}`, v) };
 
 const state = {
-  quotes: {}, members: {}, holdings: {}, rates: {}, demo: false, filter: 'all', query: '', range: store.get('range', '1Y'),
+  quotes: {}, members: {}, holdings: {}, rates: {}, demo: false, filter: 'all', query: '', range: store.get('range', '1Y'), pfmode: 'date',
   sel: store.get('sel', '^GSPC'), from: store.get('from', 'USD'), to: store.get('to', 'EUR'),
   base: store.get('base', 'USD'), pf: store.get('pf', ''),
 };
@@ -146,7 +146,7 @@ document.querySelectorAll('.tabs').forEach(g => g.addEventListener('click', e =>
   state[g.dataset.group] = b.dataset.v;
   if (g.dataset.group === 'range') store.set('range', b.dataset.v);
   // redraw only what the tab changes; the panel glow is kept for real data refreshes
-  ({ filter: renderList, range: () => { renderList(); renderChart(); drawMap(); renderMapList(); } })[g.dataset.group]();
+  ({ filter: renderList, range: () => { renderList(); renderChart(); drawMap(); renderMapList(); }, pfmode: addMode })[g.dataset.group]();
 }));
 $('#search').oninput = e => { state.query = e.target.value.trim().toUpperCase(); renderList(); };
 
@@ -372,7 +372,7 @@ function renderPortfolio() {
   fillSelect($('#pf-base'), state.base, curs);
   const { holdings } = parsePortfolio(state.pf);
   if (!holdings.length) {
-    $('#pf-sum').innerHTML = '<span class="dim">No holdings yet. Press Import / edit or Load CSV.</span>';
+    $('#pf-sum').innerHTML = '<span class="dim">No holdings yet. Press + Add stock, Import / edit or Load CSV.</span>';
     $('#pf-table').innerHTML = ''; pfPlot.set([], []); return;
   }
   let total = 0, day = 0, pl = 0, plKnown = false;
@@ -408,6 +408,35 @@ function savePortfolio(text) {
   $('#pf-err').textContent = errors.length ? `SKIPPED ${errors.join(' | ')}` : '';
   state.pf = text; store.set('pf', text); renderPortfolio();
 }
+/* + Add stock: one holding at a time; a purchase date is turned into that day's close */
+function addMode() {
+  const el = $('#pf-when'), date = state.pfmode === 'date';
+  el.value = ''; el.type = date ? 'date' : 'number';
+  el.placeholder = date ? '' : 'Total paid'; el.setAttribute('aria-label', date ? 'Purchase date' : 'Total paid, in the stock\'s currency');
+}
+$('#pf-add').onclick = () => {
+  const f = $('#pf-addform'); f.hidden = !f.hidden; $('#pf-add').setAttribute('aria-expanded', !f.hidden);
+  $('#pf-syms').innerHTML = Object.entries(state.quotes).filter(([, q]) => q.kind === 'stock')
+    .map(([s, q]) => `<option value="${esc(s)}">${esc(q.n || s)}</option>`).join('');
+  if (!f.hidden) $('#pf-sym').focus();
+};
+$('#pf-addform').onsubmit = e => {
+  e.preventDefault();
+  const sym = $('#pf-sym').value.trim().toUpperCase(), qty = Number($('#pf-qty').value), when = $('#pf-when').value, q = state.quotes[sym];
+  const err = m => { $('#pf-adderr').textContent = m; };
+  if (!sym || /[,;\s]/.test(sym) || !(qty > 0)) return err('Enter a ticker and a quantity above 0.');
+  let cost = null;
+  if (when && state.pfmode === 'date') {
+    cost = closeOn(q, when);
+    if (cost == null) return err(q ? 'No price for that date (only the last year is available).' : `${sym} has no price data. Add it to symbols.json, or enter the total paid.`);
+  } else if (when) {
+    if (!(Number(when) >= 0)) return err('Enter the total paid as a number.');
+    cost = Number(when) / qty;
+  }
+  err('');
+  savePortfolio(`${state.pf.trimEnd()}${state.pf.trim() ? '\n' : ''}${sym},${qty}${cost == null ? '' : `,${+cost.toFixed(4)}`}`);
+  e.target.reset(); addMode(); $('#pf-sym').focus();
+};
 $('#pf-save').onclick = () => savePortfolio($('#pf-text').value);
 $('#pf-file').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;

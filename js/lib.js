@@ -70,3 +70,12 @@ export function stats(q) {
     vol,
   };
 }
+
+// Daily close on a calendar date (YYYY-MM-DD), or the last close before it; null outside the 1Y series.
+export function closeOn(q, date) {
+  const t = Date.parse(date) / 1000 + 86400; // end of that day, UTC
+  if (!q?.y1.t.length || !(t > q.y1.t[0])) return null;
+  let i = q.y1.t.length - 1;
+  while (q.y1.t[i] >= t) i--;
+  return q.y1.c[i];
+}

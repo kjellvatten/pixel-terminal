@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pct, slice, change, convert, parsePortfolio, align, stats } from '../js/lib.js';
+import { pct, slice, change, convert, parsePortfolio, align, stats, closeOn } from '../js/lib.js';
 
 const q = { price: 110, prev: 100, d1: { t: [1, 2], c: [100, 110] }, y1: { t: [...Array(30).keys()], c: [...Array(30).keys()].map(i => 50 + i) } };
 
@@ -43,4 +43,13 @@ test('stats: ranges, returns, flat series has zero volatility', () => {
   assert.equal(s.perf['3M'], null);
   const flat = stats({ price: 5, prev: 5, d1: { t: [], c: [] }, y1: { t: [1, 2, 3], c: [5, 5, 5] } });
   assert.equal(flat.vol, 0);
+});
+
+test('closeOn picks that day or the last trading day before it', () => {
+  const d = n => Date.UTC(2026, 0, n) / 1000 + 14 * 3600; // 14:00 UTC closes
+  const qq = { y1: { t: [d(5), d(6), d(9)], c: [1, 2, 3] } };
+  assert.equal(closeOn(qq, '2026-01-06'), 2);
+  assert.equal(closeOn(qq, '2026-01-08'), 2);
+  assert.equal(closeOn(qq, '2026-02-01'), 3);
+  assert.equal(closeOn(qq, '2026-01-01'), null);
 });
