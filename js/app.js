@@ -231,6 +231,7 @@ function nearestIndex(e) {
 }
 let drag = null;
 mapCv.addEventListener('wheel', e => {
+  if (!e.ctrlKey && !e.metaKey) return; // plain scroll scrolls the page; trackpad pinch arrives as ctrl+wheel
   e.preventDefault();
   const [mx, my] = mapPoint(e), s0 = view.s;
   view.s *= Math.exp(-e.deltaY * 0.0015); clampView();
@@ -408,18 +409,20 @@ function render() { renderList(); renderTape(); renderChart(); drawMap(); render
 
 /* ---------- clock, cursor-lit background, boot ---------- */
 setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString('en-GB', { hour12: false }); }, 1000);
-document.querySelectorAll('.panel').forEach(p => p.addEventListener('animationend', () => p.classList.remove('glitch')));
+document.querySelectorAll('.panel').forEach(p => p.addEventListener('animationend', e => { if (e.animationName === 'refresh') p.classList.remove('glitch'); }));
 
 if (!REDUCED) { // the background (dot grid + glow) follows the cursor; panels stay still
   let tx = innerWidth / 2, ty = innerHeight / 3, x = tx, y = ty;
-  addEventListener('mousemove', e => { tx = e.clientX; ty = e.clientY; });
-  (function tick() {
+  let running = false;
+  addEventListener('mousemove', e => { tx = e.clientX; ty = e.clientY; if (!running) { running = true; requestAnimationFrame(tick); } });
+  function tick() {
     x += (tx - x) * 0.12; y += (ty - y) * 0.12;
     const s = document.body.style;
     s.setProperty('--gx', `${x}px`); s.setProperty('--gy', `${y}px`);
     s.setProperty('--bx', `${((x / innerWidth) - 0.5) * -24}px`); s.setProperty('--by', `${((y / innerHeight) - 0.5) * -24}px`);
-    requestAnimationFrame(tick);
-  })();
+    // stop once caught up: these vars restyle the whole page and re-blur every panel
+    if (Math.abs(tx - x) + Math.abs(ty - y) > 0.5) requestAnimationFrame(tick); else running = false;
+  }
 }
 
 const boot = $('#boot');
