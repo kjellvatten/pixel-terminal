@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { pct, slice, change, convert, parsePortfolio, align } from '../js/lib.js';
+
+const q = { price: 110, prev: 100, d1: { t: [1, 2], c: [100, 110] }, y1: { t: [...Array(30).keys()], c: [...Array(30).keys()].map(i => 50 + i) } };
+
+test('pct and change per range', () => {
+  assert.equal(pct(110, 100).toFixed(6), '10.000000');
+  assert.equal(change(q, '1D').toFixed(6), '10.000000');
+  assert.equal(slice(q, '1M').c.length, 22);
+  assert.equal(change(q, '1Y'), pct(110, 50));
+});
+
+test('1D falls back to daily when no intraday', () => {
+  assert.deepEqual(slice({ ...q, d1: { t: [], c: [] } }, '1D').c, [78, 79]);
+});
+
+test('convert crosses via USD and handles pence', () => {
+  const rates = { USD: 1, EUR: 0.5, SEK: 10, GBP: 0.8 };
+  assert.equal(convert(10, 'EUR', 'SEK', rates), 200);
+  assert.equal(convert(100, 'GBp', 'GBP', rates), 1);
+  assert.equal(convert(1, 'XXX', 'USD', rates), null);
+});
+
+test('parsePortfolio skips header/comments and reports bad lines', () => {
+  const { holdings, errors } = parsePortfolio('ticker,shares,cost\n# note\naapl, 10, 150\n\nVOLV-B.ST;5\nbad,x,1');
+  assert.deepEqual(holdings, [{ sym: 'AAPL', shares: 10, cost: 150 }, { sym: 'VOLV-B.ST', shares: 5, cost: null }]);
+  assert.deepEqual(errors, ['LINE 6: bad,x,1']);
+});
+
+test('align forward-fills across holidays', () => {
+  const d = s => Date.UTC(2026, 0, s) / 1000;
+  const rows = align([{ t: [d(1), d(2), d(3)], c: [1, 2, 3] }, { t: [d(2), d(4)], c: [20, 40] }]);
+  assert.deepEqual(rows.map(r => [r.date, ...r.values]), [
+    ['2026-01-02', 2, 20], ['2026-01-03', 3, 20], ['2026-01-04', 3, 40]]);
+});

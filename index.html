@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PIXEL-TERMINAL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="boot" aria-hidden="true"></div>
+
+<header class="bar">
+  <span class="logo">PIXEL<span class="blink">_</span>TERMINAL</span>
+  <span id="status">CONNECTING...</span>
+  <span id="clock"></span>
+  <button id="snd" class="btn" aria-pressed="true">SND:ON</button>
+</header>
+<div class="tape" aria-hidden="true"><div id="tape"></div></div>
+
+<main class="grid">
+  <section class="panel" id="p-watch">
+    <h2>&gt; WATCHLIST</h2>
+    <div class="tabs" data-group="filter">
+      <button class="btn on" data-v="all">ALL</button><button class="btn" data-v="index">IDX</button><button class="btn" data-v="stock">STK</button><button class="btn" data-v="fx">FX</button>
+    </div>
+    <input id="search" placeholder="&gt; SEARCH_" aria-label="Search symbols" autocomplete="off">
+    <div id="list" class="list"></div>
+  </section>
+
+  <section class="panel" id="p-chart">
+    <h2 id="c-title">&gt; CHART</h2>
+    <div class="row">
+      <span id="c-price" class="big"></span><span id="c-chg"></span>
+      <div class="tabs push" data-group="range">
+        <button class="btn" data-v="1D">1D</button><button class="btn" data-v="1M">1M</button><button class="btn on" data-v="1Y">1Y</button>
+      </div>
+    </div>
+    <canvas id="chart" class="px tall"></canvas>
+  </section>
+
+  <section class="panel" id="p-map">
+    <h2>&gt; WORLD INDEXES</h2>
+    <div class="row">
+      <span class="dim">CHANGE OVER</span>
+      <div class="tabs push" data-group="maprange">
+        <button class="btn on" data-v="1D">1D</button><button class="btn" data-v="1M">1M</button><button class="btn" data-v="1Y">1Y</button>
+      </div>
+    </div>
+    <div class="mapwrap"><canvas id="map" class="px"></canvas><div id="maptip" class="tip" hidden></div></div>
+    <div id="maplist" class="list short"></div>
+  </section>
+
+  <section class="panel" id="p-fx">
+    <h2>&gt; FX COMPARE</h2>
+    <div class="row">
+      <input id="fx-amt" type="number" value="100" min="0" step="any" aria-label="Amount">
+      <select id="fx-from" aria-label="From currency"></select><span>=</span>
+      <span id="fx-out" class="big"></span>
+      <select id="fx-to" aria-label="To currency"></select>
+    </div>
+    <div id="fx-table" class="list short"></div>
+    <div class="dim" id="fx-label"></div>
+    <canvas id="fx-chart" class="px"></canvas>
+  </section>
+
+  <section class="panel" id="p-port">
+    <h2>&gt; PORTFOLIO</h2>
+    <div class="row">
+      <button class="btn" id="pf-edit">IMPORT / EDIT</button>
+      <label class="btn">LOAD CSV<input type="file" id="pf-file" accept=".csv,text/csv,text/plain" hidden></label>
+      <select id="pf-base" class="push" aria-label="Portfolio currency"></select>
+    </div>
+    <div id="pf-editor" hidden>
+      <textarea id="pf-text" rows="6" spellcheck="false" aria-label="Portfolio CSV"
+        placeholder="TICKER,SHARES,COST&#10;AAPL,10,150&#10;VOLV-B.ST,50,220&#10;# cost per share in the stock's own currency"></textarea>
+      <div class="row"><button class="btn" id="pf-save">SAVE</button><span id="pf-err" class="neg"></span></div>
+    </div>
+    <div id="pf-sum" class="row"></div>
+    <div id="pf-table" class="list short"></div>
+    <canvas id="pf-chart" class="px"></canvas>
+  </section>
+</main>
+
+<div id="trail" aria-hidden="true"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
