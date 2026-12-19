@@ -2,7 +2,7 @@ import { flowSummary, slotNow } from './lib.js';
 
 const $ = s => document.querySelector(s);
 const AREAS = { SE1: 'Luleå', SE2: 'Sundsvall', SE3: 'Stockholm', SE4: 'Malmö' };
-const COL = { SE1: '#5cf', SE2: '#5f8', SE3: '#fd5', SE4: '#f8a' };
+const COL = { SE1: '#4fc3f7', SE2: '#4dd0b0', SE3: '#c6e86b', SE4: '#ffb347' }; // north to south, cool to warm
 const COUNTRY = { NO: 'Norway', FI: 'Finland', DK: 'Denmark', DE: 'Germany', PL: 'Poland', LT: 'Lithuania' };
 const ore = v => (v * 100).toFixed(1);
 const mw = v => `${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString('en-US')}`;
