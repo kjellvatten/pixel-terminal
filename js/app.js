@@ -191,10 +191,11 @@ function indexDetail(sym, q) {
   if (!list) return `<div class="note">No holdings list for ${esc(q.n || sym)} yet. Add its largest holdings to holdings.json.</div>`;
   const max = Math.max(...list.map(h => h[1])), total = list.reduce((t, h) => t + h[1], 0);
   return `<div class="item static cols-h head"><span>Holding</span><span>Weight</span><span>Price</span><span>1D</span></div>` +
-    list.map(([s, w]) => {
+    list.map(([s, w, name]) => {
       const m = state.quotes[s] || state.members[s], tag = state.quotes[s] ? 'button' : 'div';
+      name ||= m?.n !== s && m?.n; // headline name, ticker underneath; never the ticker twice
       return `<${tag} class="item cols-h${tag === 'div' ? ' static' : ''}" ${tag === 'button' ? `data-s="${esc(s)}"` : ''}>
-        <span>${esc(m?.n || s)}<br><small>${esc(s)}</small></span>
+        <span>${name ? `${esc(name)}<br><small>${esc(s)}</small>` : esc(s)}</span>
         <span class="wbar"><i><b style="width:${(w / max) * 100}%"></b></i>${w.toFixed(1)}%</span>
         <span>${fmt(m?.price)} <small>${esc(m?.currency || '')}</small></span>${chg(m ? pct(m.price, m.prev) : null)}</${tag}>`;
     }).join('') + `<div class="note">Top ${list.length} holdings, ${total.toFixed(0)}% of the index. Weights are approximate (holdings.json).</div>`;
