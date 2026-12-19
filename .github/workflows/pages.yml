@@ -7,6 +7,8 @@ on:
   schedule:
     # shortcut: every 30 min on weekdays keeps a private repo inside the free 2,000 Actions minutes; go to */15 and add weekends if the repo is public.
     - cron: "*/30 * * * 1-5"
+    # weekends: once after the day-ahead auction (~13:00 Swedish time) so the electricity page gets tomorrow's prices
+    - cron: "30 12 * * 0,6"
 
 permissions:
   contents: read
@@ -29,6 +31,9 @@ jobs:
         run: python3 -m unittest discover -s scripts && node --test test/*.test.mjs
       - name: Fetch quotes from Yahoo Finance
         run: python3 scripts/fetch.py
+      - name: Fetch Swedish electricity prices and flows
+        run: python3 scripts/fetch_el.py
+        continue-on-error: true # the markets page still deploys if these sources are down
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .

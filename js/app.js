@@ -140,7 +140,7 @@ document.querySelectorAll('select').forEach(dropdown);
 
 /* ---------- tabs ---------- */
 document.querySelectorAll('[data-group=range] .btn').forEach(b => b.classList.toggle('on', b.dataset.v === state.range));
-document.querySelectorAll('.tabs').forEach(g => g.addEventListener('click', e => {
+document.querySelectorAll('.tabs[data-group]').forEach(g => g.addEventListener('click', e => {
   const b = e.target.closest('.btn'); if (!b) return;
   g.querySelectorAll('.btn').forEach(x => x.classList.toggle('on', x === b));
   state[g.dataset.group] = b.dataset.v;
