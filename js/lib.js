@@ -16,7 +16,7 @@ export function change(q, range) {
 }
 
 // Minor units Yahoo uses for some exchanges.
-const MINOR = { GBp: 'GBP', GBX: 'GBP', ZAc: 'ZAR', ILA: 'ILS' };
+export const MINOR = { GBp: 'GBP', GBX: 'GBP', ZAc: 'ZAR', ILA: 'ILS' };
 
 // rates: currency -> units per 1 USD (USD = 1). Returns null when a rate is missing.
 export function convert(amount, from, to, rates) {
@@ -52,6 +52,28 @@ export function align(list) {
     if (last.every(v => v !== undefined)) rows.push({ date: d, values: [...last] });
   }
   return rows;
+}
+
+// Value of 1 FROM in TO per day, from two "units per USD" daily series (null = USD itself).
+export function pairSeries(from, to) {
+  return align([from, to].filter(Boolean)).map(r => {
+    const [f, t] = from ? r.values : [1, r.values[0]];
+    return { date: r.date, v: (to ? t : 1) / f };
+  });
+}
+
+// Holdings valued in the base currency. Rows without a quote or FX rate get `missing`.
+export function valuePortfolio(holdings, quotes, base, rates) {
+  const out = { rows: [], total: 0, day: 0, pl: null };
+  for (const h of holdings) {
+    const q = quotes[h.sym], k = q ? convert(1, q.currency || 'USD', base, rates) : null; // base units per 1 quote unit
+    if (k == null) { out.rows.push({ h, q, missing: q ? 'NO FX' : 'NO DATA' }); continue; }
+    const value = h.shares * q.price * k, gain = h.cost == null ? null : h.shares * (q.price - h.cost) * k;
+    out.total += value; out.day += h.shares * (q.price - q.prev) * k;
+    if (gain != null) out.pl = (out.pl ?? 0) + gain;
+    out.rows.push({ h, q, k, value, gain });
+  }
+  return out;
 }
 
 // Stock key figures from the series we already have: ranges, returns, 1Y volatility.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pct, slice, change, convert, parsePortfolio, align, stats, closeOn } from '../js/lib.js';
+import { pct, slice, change, convert, parsePortfolio, align, stats, closeOn, pairSeries, valuePortfolio } from '../js/lib.js';
 
 const q = { price: 110, prev: 100, d1: { t: [1, 2], c: [100, 110] }, y1: { t: [...Array(30).keys()], c: [...Array(30).keys()].map(i => 50 + i) } };
 
@@ -69,4 +69,23 @@ test('slotNow finds the current 15-minute slot', async () => {
   assert.equal(slotNow(t, Date.parse('2026-12-19T00:44:59+01:00')), 2);
   assert.equal(slotNow(t, Date.parse('2026-12-19T00:45:00+01:00')), -1);
   assert.equal(slotNow(t, Date.parse('2026-12-18T23:59:00+01:00')), -1);
+});
+
+test('pairSeries gives 1 FROM in TO, with USD as either side', () => {
+  const d = s => Date.UTC(2026, 0, s) / 1000;
+  const eur = { t: [d(1), d(2)], c: [0.5, 0.8] }, sek = { t: [d(1), d(2)], c: [10, 8] }; // units per USD
+  assert.deepEqual(pairSeries(eur, sek).map(r => r.v), [20, 10]);
+  assert.deepEqual(pairSeries(null, sek).map(r => r.v), [10, 8]);
+  assert.deepEqual(pairSeries(eur, null).map(r => r.v), [2, 1.25]);
+  assert.deepEqual(pairSeries(null, null), []);
+});
+
+test('valuePortfolio converts to the base currency, pence included', () => {
+  const quotes = { 'VOLV-B.ST': { currency: 'SEK', price: 250, prev: 240 }, 'AZN.L': { currency: 'GBp', price: 1000, prev: 990 } };
+  const rates = { USD: 1, SEK: 10, GBP: 0.8 };
+  const pf = valuePortfolio([{ sym: 'VOLV-B.ST', shares: 10, cost: 200 }, { sym: 'AZN.L', shares: 4, cost: null }, { sym: 'NOPE', shares: 1, cost: null }], quotes, 'SEK', rates);
+  assert.equal(pf.total, 2500 + 4 * 10 * 12.5); // 1000p = 10 GBP = 125 SEK
+  assert.equal(pf.day, 100 + 4 * 0.1 * 12.5);
+  assert.equal(pf.pl, 500);
+  assert.equal(pf.rows[2].missing, 'NO DATA');
 });

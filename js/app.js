@@ -1,4 +1,5 @@
-import { slice, change, convert, parsePortfolio, align, pct, stats, closeOn } from './lib.js';
+import { slice, change, convert, parsePortfolio, align, pct, stats, closeOn, pairSeries, valuePortfolio, MINOR } from './lib.js';
+import { chart } from './chart.js';
 import { LAND } from './worldmap.js';
 
 const $ = s => document.querySelector(s);
@@ -44,66 +45,13 @@ $('#snd').onclick = () => {
 $('#snd').textContent = `SND:${sound ? 'ON' : 'OFF'}`;
 
 /* ---------- chart ---------- */
-const rgba = a => `rgba(95,255,136,${a})`;
-class Plot {
-  constructor(cv, label = (t, v) => fmt(v)) {
-    this.cv = cv; this.ctx = cv.getContext('2d'); this.t = []; this.c = []; this.hx = null; this.label = label;
-    cv.addEventListener('mousemove', e => { this.hx = e.clientX - cv.getBoundingClientRect().left; this.draw(1); });
-    cv.addEventListener('mouseleave', () => { this.hx = null; this.draw(1); });
-    new ResizeObserver(() => this.draw(1)).observe(cv);
-  }
-  set(t, c, base = null) {
-    this.t = t; this.c = c; this.base = base;
-    if (REDUCED) return this.draw(1);
-    const t0 = performance.now();
-    const step = now => { const p = Math.min(1, (now - t0) / 700); this.draw(1 - (1 - p) ** 3); if (p < 1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
-  }
-  draw(p) {
-    const { cv, ctx, c } = this, dpr = devicePixelRatio || 1;
-    const W = cv.clientWidth, H = cv.clientHeight;
-    cv.width = Math.max(1, W * dpr); cv.height = Math.max(1, H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = rgba(0.1); // dotted guide lines
-    for (let y = H / 4; y < H; y += H / 4) for (let x = 0; x < W; x += 6) ctx.fillRect(x, Math.round(y), 1.5, 1.5);
-    ctx.font = '500 11px Inter, sans-serif';
-    if (c.length < 2) { ctx.fillStyle = '#7a9'; ctx.fillText('No data', 8, 20); return; }
-    const lo = Math.min(...c), hi = Math.max(...c), pad = (hi - lo) * 0.1 || 1, top = 22, bot = H - 8;
-    const X = i => (i * (W - 2)) / (c.length - 1) + 1;
-    const Y = v => bot - ((v - lo + pad) / (hi - lo + 2 * pad)) * (bot - top);
-    const up = c[c.length - 1] >= (this.base ?? c[0]), col = up ? '#5f8' : NEG;
-    if (this.base != null) { // previous close
-      ctx.strokeStyle = 'rgba(207,233,214,.25)'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(0, Y(this.base)); ctx.lineTo(W, Y(this.base)); ctx.stroke(); ctx.setLineDash([]);
-    }
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W * p, H); ctx.clip();
-    const line = new Path2D(); c.forEach((v, i) => (i ? line.lineTo(X(i), Y(v)) : line.moveTo(X(i), Y(v))));
-    const area = new Path2D(line); area.lineTo(X(c.length - 1), H); area.lineTo(X(0), H); area.closePath();
-    const g = ctx.createLinearGradient(0, top, 0, H);
-    g.addColorStop(0, up ? rgba(0.28) : 'rgba(255,92,92,.25)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g; ctx.fill(area);
-    Object.assign(ctx, { strokeStyle: col, lineWidth: 2, lineJoin: 'round', shadowColor: col, shadowBlur: 10 });
-    ctx.stroke(line); ctx.restore();
-    ctx.fillStyle = 'rgba(207,233,214,.5)';
-    ctx.fillText(fmt(hi), 6, 14); ctx.fillText(fmt(lo), 6, H - 6);
-    if (this.hx != null && p === 1) { // crosshair readout
-      const i = Math.max(0, Math.min(c.length - 1, Math.round(((this.hx - 1) / (W - 2)) * (c.length - 1)))), x = X(i), y = Y(c[i]);
-      ctx.strokeStyle = 'rgba(207,233,214,.3)'; ctx.setLineDash([2, 3]);
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); ctx.setLineDash([]);
-      Object.assign(ctx, { fillStyle: '#eafff0', shadowColor: col, shadowBlur: 12 });
-      ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
-      const txt = this.label(this.t[i], c[i]), w = ctx.measureText(txt).width + 16, tx = Math.min(Math.max(0, x - w / 2), W - w);
-      ctx.fillStyle = 'rgba(10,20,13,.92)'; ctx.strokeStyle = rgba(0.35);
-      ctx.beginPath(); ctx.roundRect(tx, 0, w, 18, 9); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#eafff0'; ctx.fillText(txt, tx + 8, 13);
-    }
-  }
-}
-const tlabel = range => (t, v) => {
-  const d = new Date(t * 1000);
-  return `${range === '1D' ? d.toTimeString().slice(0, 5) : d.toISOString().slice(0, 10)}  ${fmt(v)}`;
+// one price line, green when up from `base` (or from the first point), red when down
+const line = (t, c, label, base = null) => {
+  const up = c.at(-1) >= (base ?? c[0]);
+  return { t, label, fmt, base, series: [{ c, col: up ? '#5f8' : NEG, fill: up ? 'rgba(95,255,136,.28)' : 'rgba(255,92,92,.25)' }] };
 };
-const main = new Plot($('#chart')), fxPlot = new Plot($('#fx-chart')), pfPlot = new Plot($('#pf-chart'));
+const tlabel = (range, t) => { const d = new Date(t * 1000); return range === '1D' ? d.toTimeString().slice(0, 5) : d.toISOString().slice(0, 10); };
+const main = chart($('#chart')), fxPlot = chart($('#fx-chart')), pfPlot = chart($('#pf-chart'));
 
 /* ---------- custom dropdown: styled menu driving a hidden native <select> ---------- */
 function dropdown(sel) {
@@ -182,8 +130,8 @@ function renderChart() {
   $('#c-chg').className = cls(ch); $('#c-chg').textContent = `${sign(ch)} ${state.range}`;
   const back = state.quotes[state.back];
   $('#c-back').hidden = !back; if (back) $('#c-back').textContent = `← Back to ${back.n || state.back}`;
-  main.label = tlabel(state.range);
-  main.set(s.t, s.c, state.range === '1D' ? q.prev : null);
+  const range = state.range;
+  main.set(line(s.t, s.c, i => tlabel(range, s.t[i]), range === '1D' ? q.prev : null));
   $('#detail').innerHTML = q.kind === 'index' ? indexDetail(sym, q) : q.kind === 'fx' ? fxDetail(q) : stockDetail(sym, q);
 }
 $('#detail').onclick = e => { const b = e.target.closest('.item[data-s]'); if (b) select(b.dataset.s, state.sel); }; // remember the index to go back to
@@ -239,6 +187,7 @@ const view = { s: 1, x: 0, y: 0 }; // zoom factor and top-left corner, in map ce
 const cellOf = q => [Math.floor(((q.lon + 180) / 360) * MW), Math.floor(((84 - q.lat) / 144) * MH)];
 const mapIndexes = () => Object.entries(state.quotes).filter(([, q]) => q.kind === 'index' && q.lat != null);
 let blinkOn = true, mapHover = null;
+const blinks = q => Math.abs(change(q, state.range)) >= (state.range === '1D' ? 1 : 10); // big movers blink
 function clampView() {
   view.s = Math.min(6, Math.max(1, view.s));
   view.x = Math.min(MW - MW / view.s, Math.max(0, view.x));
@@ -257,7 +206,7 @@ function drawMap() {
   ctx.font = '500 11px Inter, sans-serif';
   for (const [s, q] of mapIndexes()) {
     const [cx, cy] = cellOf(q), ch = change(q, state.range), col = ch >= 0 ? '95,255,136' : '255,92,92';
-    const big = s === mapHover || (blinkOn && Math.abs(ch) >= (state.range === '1D' ? 1 : 10));
+    const big = s === mapHover || (blinkOn && blinks(q));
     const a = Math.min(1, 0.45 + Math.abs(ch) / (state.range === '1D' ? 2 : 20)), r = Math.min(7, Math.max(3.5, k * 1.2)) * (big ? 1.5 : 1);
     const px = sx(cx + 0.5), py = sy(cy + 0.5);
     Object.assign(ctx, { fillStyle: `rgba(${col},${a})`, shadowColor: `rgb(${col})`, shadowBlur: big ? 14 : 6 });
@@ -312,7 +261,7 @@ mapCv.addEventListener('mousemove', e => {
 mapCv.addEventListener('mouseleave', () => { mapHover = null; $('#maptip').hidden = true; drawMap(); });
 mapCv.addEventListener('click', e => { if (drag?.moved) return; const s = nearestIndex(e); if (s) { blip(); select(s); } });
 new ResizeObserver(drawMap).observe(mapCv);
-if (!REDUCED) setInterval(() => { blinkOn = !blinkOn; drawMap(); }, 700);
+if (!REDUCED) setInterval(() => { blinkOn = !blinkOn; if (mapIndexes().some(([, q]) => blinks(q))) drawMap(); }, 700);
 
 function renderMapList() {
   const rows = mapIndexes().map(([s, q]) => [s, q, change(q, state.range)]).sort((a, b) => b[2] - a[2]);
@@ -345,23 +294,14 @@ function renderFx() {
   $('#fx-table').innerHTML = `<div class="item static cols4 head"><span>1 ${esc(state.from)} IN</span><span>RATE</span><span>1D</span><span>1Y</span></div>` +
     curs.filter(c => c !== state.from).map(c => {
       const d1 = pct(convert(1, state.from, c, now), convert(1, state.from, c, prev));
-      const [a, b] = [y1(state.from), y1(c)];
-      const first = align([a, b].filter(Boolean))[0];
-      let yr = 0;
-      if (first) { // value of 1 FROM in C, one year ago
-        const v = first.values; let i = 0;
-        const fr = a ? v[i++] : 1, to = b ? v[i] : 1;
-        yr = pct(convert(1, state.from, c, now), to / fr);
-      }
+      const first = pairSeries(y1(state.from), y1(c))[0]; // 1 FROM in C, one year ago
+      const yr = first ? pct(convert(1, state.from, c, now), first.v) : 0;
       return `<button class="item cols4${c === state.to ? ' sel' : ''}" data-c="${esc(c)}"><span>${esc(c)}</span><span>${fmt(convert(1, state.from, c, now))}</span><span class="${cls(d1)}">${sign(d1)}</span><span class="${cls(yr)}">${sign(yr)}</span></button>`;
     }).join('');
   // pair history: 1 FROM in TO over 1Y
-  const parts = [y1(state.from), y1(state.to)];
-  const rows = align(parts.filter(Boolean));
-  const series = rows.map(r => { let i = 0; const fr = parts[0] ? r.values[i++] : 1, to = parts[1] ? r.values[i] : 1; return to / fr; });
+  const pair = pairSeries(y1(state.from), y1(state.to)), dates = pair.map(r => r.date);
   $('#fx-label').textContent = `${state.from}/${state.to} · 1Y`;
-  fxPlot.label = (t, v) => `${t} ${fmt(v)}`;
-  fxPlot.set(rows.map(r => r.date), series);
+  fxPlot.set(line(dates, pair.map(r => r.v), i => dates[i]));
 }
 $('#fx-from').onchange = e => { state.from = e.target.value; store.set('from', state.from); renderFx(); renderPortfolio(); };
 $('#fx-to').onchange = e => { state.to = e.target.value; store.set('to', state.to); renderFx(); };
@@ -376,32 +316,24 @@ function renderPortfolio() {
   const { holdings } = parsePortfolio(state.pf);
   if (!holdings.length) {
     $('#pf-sum').innerHTML = '<span class="dim">No holdings yet. Press + Add stock, Import / edit or Load CSV.</span>';
-    $('#pf-table').innerHTML = ''; pfPlot.set([], []); return;
+    $('#pf-table').innerHTML = ''; pfPlot.set(null); return;
   }
-  let total = 0, day = 0, pl = 0, plKnown = false;
-  const tracked = [];
-  const rowsHtml = holdings.map(h => {
-    const q = state.quotes[h.sym];
-    const toBase = v => convert(v, q.currency || 'USD', state.base, now);
-    if (!q || toBase(1) == null) {
-      return `<div class="item static cols6"><span>${esc(h.sym)}</span><span>${h.shares}</span><span class="neg">${q ? 'NO FX' : 'NO DATA'}</span><span></span><span></span><span></span></div>`;
+  const { rows: valued, total, day, pl } = valuePortfolio(holdings, state.quotes, state.base, now);
+  const rowsHtml = valued.map(({ h, q, value, gain, missing }) => {
+    if (missing) {
+      return `<div class="item static cols6"><span>${esc(h.sym)}</span><span>${h.shares}</span><span class="neg">${missing}</span><span></span><span></span><span></span></div>`;
     }
-    const value = toBase(h.shares * q.price), dch = change(q, '1D');
-    const gain = h.cost != null ? toBase(h.shares * (q.price - h.cost)) : null;
-    total += value; day += toBase(h.shares * (q.price - q.prev));
-    if (gain != null) { pl += gain; plKnown = true; }
-    tracked.push({ h, q, k: toBase(1) });
+    const dch = change(q, '1D');
     return `<button class="item cols6" data-s="${esc(h.sym)}"><span>${esc(h.sym)}</span><span>${h.shares}</span><span>${fmt(q.price)}</span><span>${fmt(value)}</span><span class="${cls(dch)}">${sign(dch)}</span><span class="${gain == null ? 'dim' : cls(gain)}">${gain == null ? '--' : fmt(gain)}</span></button>`;
   });
   $('#pf-table').innerHTML = `<div class="item static cols6 head"><span>SYM</span><span>QTY</span><span>PRICE</span><span>VALUE</span><span>1D</span><span>P/L</span></div>${rowsHtml.join('')}`;
   const dayPct = pct(total, total - day);
   $('#pf-sum').innerHTML = `<span class="big">${fmt(total)} ${esc(state.base)}</span>
     <span class="${cls(day)}">DAY ${fmt(day)} (${sign(dayPct)})</span>
-    ${plKnown ? `<span class="${cls(pl)}">P/L ${fmt(pl)}</span>` : ''}`;
+    ${pl != null ? `<span class="${cls(pl)}">P/L ${fmt(pl)}</span>` : ''}`;
   // shortcut: history uses today's FX rates for every day; use historical FX if currency moves matter.
-  const rows = align(tracked.map(x => x.q.y1));
-  pfPlot.label = (t, v) => `${t} ${fmt(v)}`;
-  pfPlot.set(rows.map(r => r.date), rows.map(r => r.values.reduce((s, v, i) => s + v * tracked[i].h.shares * tracked[i].k, 0)));
+  const tracked = valued.filter(r => !r.missing), rows = align(tracked.map(r => r.q.y1)), dates = rows.map(r => r.date);
+  pfPlot.set(line(dates, rows.map(r => r.values.reduce((s, v, i) => s + v * tracked[i].h.shares * tracked[i].k, 0)), i => dates[i]));
 }
 $('#pf-table').onclick = e => { const b = e.target.closest('.item[data-s]'); if (b) select(b.dataset.s); };
 $('#pf-base').onchange = e => { state.base = e.target.value; store.set('base', state.base); renderPortfolio(); };
@@ -452,7 +384,7 @@ $('#pf-addform').onsubmit = e => {
     if (cost == null) return err(q ? 'No price for that date (only the last year is available).' : `${sym} has no price data. Add it to symbols.json, or enter the total paid.`);
   } else if (when) {
     if (!(Number(when) >= 0)) return err('Enter the total paid as a number.');
-    cost = Number(when) / qty;
+    cost = (Number(when) / qty) * (MINOR[q?.currency] ? 100 : 1); // London prices are in pence
   }
   err('');
   savePortfolio(`${state.pf.trimEnd()}${state.pf.trim() ? '\n' : ''}${sym},${qty}${cost == null ? '' : `,${+cost.toFixed(4)}`}`);
@@ -500,7 +432,7 @@ async function load() {
       (age > 120 ? ' <span class="neg">stale</span>' : '') + (data.failed?.length ? ` <span class="dim">(${data.failed.length} missing)</span>` : '');
     if (changed) { render(); document.querySelectorAll('.panel').forEach(p => p.classList.add('glitch')); }
   } catch {
-    if (state.demo) return;
+    if (state.demo || state.generated) return; // keep real data through a failed refresh
     state.quotes = demoData(await (await fetch('symbols.json')).json()); state.demo = true;
     for (const [s] of Object.values(state.holdings).flat()) { // demo prices for index holdings
       const p = 20 + ((s.length * 37 + s.charCodeAt(0) * 13) % 400);
