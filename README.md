@@ -6,7 +6,7 @@ A green, pixel-style market terminal: charts for stocks, indexes and currencies,
 
 Browsers can't call Yahoo Finance directly (it blocks cross-site requests), so `scripts/fetch.py` downloads quotes into `data/quotes.json` and the page reads that file.
 
-- **On GitHub:** `.github/workflows/pages.yml` runs the fetch every 30 minutes on weekdays and on every push, then publishes the site to GitHub Pages. Quotes are therefore up to ~30 minutes old (plus Yahoo's own delay).
+- **On GitHub:** `.github/workflows/pages.yml` runs the fetch every 15 minutes on weekdays and on every push, then publishes the site to GitHub Pages. Quotes are therefore up to ~15 minutes old (plus Yahoo's own delay).
 - **Without data:** the page shows random demo data with a red `DEMO DATA` label.
 
 ### Turn on GitHub Pages
@@ -18,7 +18,7 @@ Settings → Pages → Source: **GitHub Actions**. Pages for a **private** repo 
 `el.html` (the **ELECTRICITY** switch in the header) shows Swedish spot prices for SE1–SE4 and Sweden's imports and exports. `scripts/fetch_el.py` writes `data/el.json` in the same GitHub job:
 
 - **Prices:** [elprisetjustnu.se](https://www.elprisetjustnu.se/elpris-api), 15-minute spot prices in öre/kWh excluding VAT and fees. Tomorrow's prices appear after the ~13:00 auction.
-- **Flows:** [Svenska kraftnät open data](https://data.svk.se/), physical flows per border (CC BY 4.0). It is updated daily with a delay of a few days, so the page shows the latest day available and its date.
+- **Flows:** [Svenska kraftnät open data](https://data.svk.se/), physical flows per border (CC BY 4.0). It is updated daily with a delay of a few days, and fills in the current day as it goes, so the page shows the latest complete day and its date.
 
 ## Run locally
 

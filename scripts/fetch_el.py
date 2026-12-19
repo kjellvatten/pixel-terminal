@@ -41,26 +41,39 @@ def svk(**params):
     return get(SVK + "?" + urllib.parse.urlencode({"resource_id": FLOWS, **params}))["result"]["records"]
 
 
+def utc(s):
+    """SVK UTC time stamp -> aware datetime (with or without a zone suffix)."""
+    t = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
 def net_flows(records):
-    """Directed flow rows -> {"SE3-NO1": {slot: MW}} with positive = out of the first zone.
+    """Directed flow rows -> {"SE3-NO1": {UTC slot: MW}} with positive = out of the first zone.
+    Slots are keyed in UTC so the repeated autumn hour stays two slots instead of adding up.
     A Swedish zone always comes first, so a positive value on a foreign border is export."""
     out = {}
     for r in records:
         a, b, mw = r["from_bidding_zone"], r["to_bidding_zone"], float(r["power"] or 0)
         if (not a.startswith("SE"), a) > (not b.startswith("SE"), b):
             a, b, mw = b, a, -mw
-        slot = out.setdefault(f"{a}-{b}", {})
-        slot[r["start_time_sweden"]] = slot.get(r["start_time_sweden"], 0) + mw
+        slot, t = out.setdefault(f"{a}-{b}", {}), utc(r["start_time_utc"])
+        slot[t] = slot.get(t, 0) + mw
     return out
 
 
+def last_full_day(newest):
+    """Swedish date of the newest complete day, from the newest record's local start time.
+    SVK fills in today as it goes, so a day counts only once its last hour is there."""
+    day = datetime.fromisoformat(newest[:10]).date()
+    return day if newest[11:16] >= "23:00" else day - timedelta(days=1)
+
+
 def flows():
-    last = svk(sort="start_time_utc desc", limit=1)[0]["start_time_sweden"][:10]
-    nxt = (datetime.fromisoformat(last) + timedelta(days=1)).strftime("%Y-%m-%d")
-    rows = svk(filters=json.dumps({"start_time_sweden": {"gte": f"{last}T00:00:00", "lt": f"{nxt}T00:00:00"}}), limit=32000)
+    day = last_full_day(svk(sort="start_time_utc desc", limit=1)[0]["start_time_sweden"])
+    rows = svk(filters=json.dumps({"start_time_sweden": {"gte": f"{day}T00:00:00", "lt": f"{day + timedelta(days=1)}T00:00:00"}}), limit=32000)
     pairs = net_flows(rows)
     t = sorted({s for p in pairs.values() for s in p})
-    return {"date": last, "t": [s[11:16] for s in t],
+    return {"date": day.isoformat(), "t": [s.astimezone(SE).strftime("%H:%M") for s in t],
             "borders": {k: [round(p.get(s, 0), 1) for s in t] for k, p in sorted(pairs.items())}}
 
 
