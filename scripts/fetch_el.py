@@ -107,6 +107,8 @@ def cbpf_borders(focus, res, borders):
     a = focus.upper()
     for c in res.get("countries") or []:
         b = EC_NAMES.get(c.get("name"))
+        if c.get("name") == "sum":  # the focal country's total, not a border
+            continue
         if not b:
             print(f"energy-charts: unknown neighbour {c.get('name')!r} of {a}", file=sys.stderr)
             continue
