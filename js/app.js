@@ -151,7 +151,7 @@ document.querySelectorAll('.tabs').forEach(g => g.addEventListener('click', e =>
 $('#search').oninput = e => { state.query = e.target.value.trim().toUpperCase(); renderList(); };
 
 /* ---------- watchlist, tape, chart ---------- */
-function select(sym) { state.sel = sym; store.set('sel', sym); renderList(); renderChart(); }
+function select(sym, back = null) { state.back = back; state.sel = sym; store.set('sel', sym); renderList(); renderChart(); }
 function renderList() {
   const rows = Object.entries(state.quotes).filter(([s, q]) =>
     (state.filter === 'all' || q.kind === state.filter) &&
@@ -180,11 +180,14 @@ function renderChart() {
   $('#c-title').textContent = `${q.n || sym} · ${sym} ${q.currency ? '· ' + q.currency : ''}`;
   $('#c-price').textContent = fmt(q.price);
   $('#c-chg').className = cls(ch); $('#c-chg').textContent = `${sign(ch)} ${state.range}`;
+  const back = state.quotes[state.back];
+  $('#c-back').hidden = !back; if (back) $('#c-back').textContent = `← Back to ${back.n || state.back}`;
   main.label = tlabel(state.range);
   main.set(s.t, s.c, state.range === '1D' ? q.prev : null);
   $('#detail').innerHTML = q.kind === 'index' ? indexDetail(sym, q) : q.kind === 'fx' ? fxDetail(q) : stockDetail(sym, q);
 }
-$('#detail').onclick = e => { const b = e.target.closest('.item[data-s]'); if (b) select(b.dataset.s); };
+$('#detail').onclick = e => { const b = e.target.closest('.item[data-s]'); if (b) select(b.dataset.s, state.sel); }; // remember the index to go back to
+$('#c-back').onclick = () => select(state.back);
 
 /* ---------- under the chart: index holdings, stock key figures, FX policy rates ---------- */
 const chg = ch => (ch == null ? '<span class="dim">--</span>' : `<span class="${cls(ch)}">${sign(ch)}</span>`);
@@ -416,10 +419,28 @@ function addMode() {
 }
 $('#pf-add').onclick = () => {
   const f = $('#pf-addform'); f.hidden = !f.hidden; $('#pf-add').setAttribute('aria-expanded', !f.hidden);
-  $('#pf-syms').innerHTML = Object.entries(state.quotes).filter(([, q]) => q.kind === 'stock')
-    .map(([s, q]) => `<option value="${esc(s)}">${esc(q.n || s)}</option>`).join('');
   if (!f.hidden) $('#pf-sym').focus();
 };
+/* ticker suggestions in the dashboard's own menu style (a native <datalist> popup can't be styled) */
+const symIn = $('#pf-sym'), symMenu = $('#pf-syms');
+const symOpts = () => [...symMenu.querySelectorAll('[role=option]')];
+const symShow = open => { symMenu.hidden = !open; symIn.setAttribute('aria-expanded', open); };
+const symPick = v => { symIn.value = v; symShow(false); $('#pf-qty').focus(); };
+symIn.oninput = () => {
+  const t = symIn.value.trim().toUpperCase();
+  const hits = t ? Object.entries(state.quotes).filter(([s, q]) => q.kind === 'stock' && (s.includes(t) || (q.n || '').toUpperCase().includes(t))).slice(0, 8) : [];
+  symMenu.innerHTML = hits.map(([s, q]) => `<div role="option" tabindex="-1" data-v="${esc(s)}">${esc(q.n || s)} <small class="dim">${esc(s)}</small></div>`).join('');
+  symShow(hits.length > 0);
+};
+symIn.onkeydown = e => { if (e.key === 'ArrowDown' && !symMenu.hidden) { e.preventDefault(); symOpts()[0]?.focus(); } else if (e.key === 'Escape') symShow(false); };
+symMenu.onclick = e => { const o = e.target.closest('[role=option]'); if (o) symPick(o.dataset.v); };
+symMenu.onkeydown = e => {
+  const list = symOpts(), i = list.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); (e.key === 'ArrowUp' && i === 0 ? symIn : list[Math.min(i + (e.key === 'ArrowDown' ? 1 : -1), list.length - 1)]).focus(); }
+  else if (e.key === 'Enter') { e.preventDefault(); if (list[i]) symPick(list[i].dataset.v); }
+  else if (e.key === 'Escape') { symShow(false); symIn.focus(); }
+};
+document.addEventListener('click', e => { if (!symMenu.parentNode.contains(e.target)) symShow(false); });
 $('#pf-addform').onsubmit = e => {
   e.preventDefault();
   const sym = $('#pf-sym').value.trim().toUpperCase(), qty = Number($('#pf-qty').value), when = $('#pf-when').value, q = state.quotes[sym];

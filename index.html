@@ -38,6 +38,7 @@
     <h2 id="c-title">Chart</h2>
     <div class="row">
       <span id="c-price" class="big"></span><span id="c-chg"></span>
+      <button id="c-back" class="btn push" hidden></button>
     </div>
     <canvas id="chart" class="px tall"></canvas>
     <div class="fill"><div id="detail" class="list"></div></div>
@@ -74,8 +75,8 @@
       <select id="pf-base" class="push" aria-label="Portfolio currency"></select>
     </div>
     <form id="pf-addform" class="row" hidden>
-      <input id="pf-sym" list="pf-syms" placeholder="Ticker" aria-label="Ticker" autocomplete="off" required>
-      <datalist id="pf-syms"></datalist>
+      <span class="dd"><input id="pf-sym" placeholder="Ticker" aria-label="Ticker" autocomplete="off" required
+        role="combobox" aria-autocomplete="list" aria-controls="pf-syms" aria-expanded="false"><div id="pf-syms" class="menu" role="listbox" hidden></div></span>
       <input id="pf-qty" type="number" min="0" step="any" placeholder="Quantity" aria-label="Quantity" required>
       <div class="tabs" data-group="pfmode"><button type="button" class="btn on" data-v="date">Purchase date</button><button type="button" class="btn" data-v="paid">Total paid</button></div>
       <input id="pf-when" type="date" aria-label="Purchase date">
