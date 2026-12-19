@@ -1,5 +1,5 @@
 import { slice, change, convert, parsePortfolio, align, pct, stats, closeOn, pairSeries, valuePortfolio, MINOR, inFocus } from './lib.js';
-import { chart } from './chart.js';
+import { chart, panZoom } from './chart.js';
 import { LAND } from './worldmap.js';
 
 const $ = s => document.querySelector(s);
@@ -235,11 +235,6 @@ const indexes = () => Object.entries(state.quotes).filter(([, q]) => q.kind === 
 const mapIndexes = () => indexes().filter(([, q]) => q.lat != null); // OMXSPI and First North share Sweden's marker
 let blinkOn = true, mapHover = null;
 const blinks = q => Math.abs(change(q, state.range)) >= (state.range === '1D' ? 1 : 10); // big movers blink
-function clampView() {
-  view.s = Math.min(6, Math.max(1, view.s));
-  view.x = Math.min(MW - MW / view.s, Math.max(0, view.x));
-  view.y = Math.min(MH - MH / view.s, Math.max(0, view.y));
-}
 function drawMap() {
   const dpr = devicePixelRatio || 1, W = mapCv.clientWidth, H = mapCv.clientHeight;
   mapCv.width = Math.max(1, W * dpr); mapCv.height = Math.max(1, H * dpr);
@@ -276,27 +271,11 @@ function nearestIndex(e) {
   }
   return best;
 }
-let drag = null;
-mapCv.addEventListener('wheel', e => {
-  mapMenu.hidden = true;
-  if (view.s <= 1 && e.deltaY > 0) return; // already fully out: let the page scroll on instead of trapping it
-  e.preventDefault();
-  const [mx, my] = mapPoint(e), s0 = view.s;
-  view.s *= Math.exp(-e.deltaY * 0.0015); clampView();
-  view.x = mx - (mx - view.x) * (s0 / view.s); view.y = my - (my - view.y) * (s0 / view.s); // keep the point under the cursor
-  clampView(); drawMap();
-}, { passive: false });
-mapCv.addEventListener('mousedown', e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; });
-addEventListener('mouseup', () => { if (drag) setTimeout(() => { drag = null; }); });
-mapCv.addEventListener('dblclick', () => { Object.assign(view, { s: 1, x: 0, y: 0 }); drawMap(); });
+const pz = panZoom(mapCv, view, MW, MH, 6, () => drawMap());
+mapCv.addEventListener('wheel', () => { mapMenu.hidden = true; });
 mapCv.addEventListener('mousemove', e => {
   const tip = $('#maptip'), r = mapCv.getBoundingClientRect();
-  if (drag && e.buttons) {
-    const cell = r.width / (MW / view.s);
-    drag.moved ||= Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4;
-    view.x = drag.vx - (e.clientX - drag.x) / cell; view.y = drag.vy - (e.clientY - drag.y) / cell;
-    clampView(); drawMap(); tip.hidden = true; return;
-  }
+  if (pz.dragging(e)) { tip.hidden = true; return; }
   const s = nearestIndex(e);
   if (s !== mapHover) { mapHover = s; drawMap(); }
   mapCv.style.cursor = s ? 'pointer' : view.s > 1 ? 'grab' : 'default';
@@ -310,7 +289,7 @@ mapCv.addEventListener('mousemove', e => {
 mapCv.addEventListener('mouseleave', () => { mapHover = null; $('#maptip').hidden = true; drawMap(); });
 mapCv.addEventListener('click', e => {
   mapMenu.hidden = true;
-  if (drag?.moved) return;
+  if (pz.moved()) return;
   const s = nearestIndex(e); if (!s) return;
   blip();
   const c = state.meta[s]?.c, list = c ? foci(c) : [{ key: state.quotes[s].n, syms: [s], tags: [] }];
@@ -412,7 +391,8 @@ function renderPortfolio() {
     <span class="${cls(day)}">DAY ${fmt(day)} (${sign(dayPct)})</span>
     ${pl != null ? `<span class="${cls(pl)}">P/L ${fmt(pl)}</span>` : ''}`;
   // shortcut: history uses today's FX rates for every day; use historical FX if currency moves matter.
-  const tracked = valued.filter(r => !r.missing), rows = align(tracked.map(r => r.q.y1)), dates = rows.map(r => r.date);
+  // a stock with no year of history would leave no day that every holding shares, so it stays off the chart
+  const tracked = valued.filter(r => !r.missing && r.q.y1.c.length), rows = align(tracked.map(r => r.q.y1)), dates = rows.map(r => r.date);
   pfPlot.set(line(dates, rows.map(r => r.values.reduce((s, v, i) => s + v * tracked[i].h.shares * tracked[i].k, 0)), i => dates[i]));
 }
 $('#pf-table').onclick = e => { const b = e.target.closest('.item[data-s]'); if (b) select(b.dataset.s); };
@@ -512,7 +492,7 @@ async function load() {
     const age = (Date.now() - new Date(data.generated)) / 60000;
     $('#status').innerHTML = `Yahoo Finance · updated ${new Date(data.generated).toLocaleString('en-GB', { hour12: false })}` +
       (age > 120 ? ' <span class="neg">stale</span>' : '') + (data.failed?.length ? ` <span class="dim">(${data.failed.length} missing)</span>` : '');
-    const m = await fetch('data/market.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
+    const m = await fetch('data/market.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
     const mChanged = m && m.generated !== state.marketGenerated;
     if (mChanged) {
       Object.assign(state, { market: m.quotes, marketGenerated: m.generated });

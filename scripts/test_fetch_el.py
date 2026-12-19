@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from datetime import date, datetime, timezone
 
@@ -43,6 +44,18 @@ class EuropeTest(unittest.TestCase):
     def test_live_copy_of_same_day_is_reused(self):
         prev = {"date": "2026-12-18", "borders": {"DE-FR": [1]}}
         self.assertIs(europe(date(2026, 12, 18), prev), prev)
+
+    def test_partial_day_is_marked_and_fetched_again(self):
+        def get(url):
+            if "country=fr" in url:
+                raise OSError("429")
+            return {"countries": [{"name": "Sweden", "data": [0.1] * 24}]}
+        prev = {"date": "2026-12-18", "borders": {"DE-SE": [1]}, "partial": True}
+        with mock.patch("fetch_el.get", get), mock.patch("fetch_el.time.sleep"):
+            got = europe(date(2026, 12, 18), prev)
+        self.assertIsNot(got, prev)
+        self.assertTrue(got["partial"])
+        self.assertIn("DE-SE", got["borders"])
 
 
 if __name__ == "__main__":
