@@ -121,3 +121,10 @@ export function slotNow(t, now = Date.now()) {
   if (!s.length || now < s[0] || now >= s.at(-1) + step) return -1;
   return s.findLastIndex(v => v <= now);
 }
+
+// Is symbol s part of the page filter f = { syms, tags, cur } (Sets: index symbols, market list names, currencies)?
+// A stock belongs when it carries one of the list tags or is a holding of one of the indexes.
+export function inFocus(f, s, q, market, holdings) {
+  if (q.kind === 'fx') return f.cur.has(q.n);
+  return f.syms.has(s) || (market[s]?.idx || []).some(t => f.tags.has(t)) || [...f.syms].some(i => holdings[i]?.some(h => h[0] === s));
+}
