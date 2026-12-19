@@ -276,7 +276,7 @@ function nearestIndex(e) {
 }
 let drag = null;
 mapCv.addEventListener('wheel', e => {
-  if (!e.ctrlKey && !e.metaKey) return; // plain scroll scrolls the page; trackpad pinch arrives as ctrl+wheel
+  if (view.s <= 1 && e.deltaY > 0) return; // already fully out: let the page scroll on instead of trapping it
   e.preventDefault();
   const [mx, my] = mapPoint(e), s0 = view.s;
   view.s *= Math.exp(-e.deltaY * 0.0015); clampView();
