@@ -12,8 +12,10 @@ const sign = v => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 const cls = v => (v >= 0 ? 'pos' : 'neg');
 const store = { get: (k, d) => localStorage.getItem(`pt.${k}`) ?? d, set: (k, v) => localStorage.setItem(`pt.${k}`, v) };
 
+// whole-market stocks (data/market.json) are only searchable; the dashboard's own symbols win
+const Q = s => state.quotes[s] || state.market[s];
 const state = {
-  quotes: {}, members: {}, holdings: {}, rates: {}, demo: false, filter: 'all', query: '', range: store.get('range', '1Y'), pfmode: 'date',
+  quotes: {}, market: {}, members: {}, holdings: {}, rates: {}, demo: false, filter: 'all', query: '', range: store.get('range', '1Y'), pfmode: 'date',
   sel: store.get('sel', '^GSPC'), from: store.get('from', 'USD'), to: store.get('to', 'EUR'),
   base: store.get('base', 'USD'), pf: store.get('pf', ''),
 };
@@ -101,14 +103,16 @@ $('#search').oninput = e => { state.query = e.target.value.trim().toUpperCase();
 /* ---------- watchlist, tape, chart ---------- */
 function select(sym, back = null) { state.back = back; state.sel = sym; store.set('sel', sym); renderList(); renderChart(); }
 function renderList() {
-  const rows = Object.entries(state.quotes).filter(([s, q]) =>
-    (state.filter === 'all' || q.kind === state.filter) &&
-    (!state.query || s.includes(state.query) || (q.n || '').includes(state.query)));
-  $('#list').innerHTML = rows.map(([s, q]) => {
+  const hit = ([s, q]) => (state.filter === 'all' || q.kind === state.filter) &&
+    (!state.query || s.includes(state.query) || (q.n || '').includes(state.query));
+  const rows = Object.entries(state.quotes).filter(hit);
+  const more = state.query ? Object.entries(state.market).filter(e => !state.quotes[e[0]] && hit(e)) : [];
+  const LIMIT = 50; // shortcut: first 50 market hits only; a virtual list if people scroll past that
+  $('#list').innerHTML = [...rows, ...more.slice(0, LIMIT)].map(([s, q]) => {
     const ch = change(q, state.range);
     return `<button class="item${s === state.sel ? ' sel' : ''}" data-s="${esc(s)}">
       <span>${esc(q.n || s)}<br><small>${esc(s)}</small></span><span>${fmt(q.price)}</span><span class="${cls(ch)}">${sign(ch)}</span></button>`;
-  }).join('') || '<div class="dim">No match</div>';
+  }).join('') + (more.length > LIMIT ? `<div class="dim">${more.length - LIMIT} more, keep typing</div>` : '') || '<div class="dim">No match</div>';
 }
 $('#list').onclick = e => { const b = e.target.closest('.item'); if (b) select(b.dataset.s); };
 
@@ -121,14 +125,14 @@ function renderTape() {
 }
 
 function renderChart() {
-  const q = state.quotes[state.sel] || Object.values(state.quotes)[0];
+  const q = Q(state.sel) || Object.values(state.quotes)[0];
   if (!q) return;
-  const sym = state.quotes[state.sel] ? state.sel : Object.keys(state.quotes)[0];
+  const sym = Q(state.sel) ? state.sel : Object.keys(state.quotes)[0];
   const s = slice(q, state.range), ch = change(q, state.range);
   $('#c-title').textContent = `${q.n || sym} · ${sym} ${q.currency ? '· ' + q.currency : ''}`;
   $('#c-price').textContent = fmt(q.price);
   $('#c-chg').className = cls(ch); $('#c-chg').textContent = `${sign(ch)} ${state.range}`;
-  const back = state.quotes[state.back];
+  const back = Q(state.back);
   $('#c-back').hidden = !back; if (back) $('#c-back').textContent = `← Back to ${back.n || state.back}`;
   const range = state.range;
   main.set(line(s.t, s.c, i => tlabel(range, s.t[i]), range === '1D' ? q.prev : null));
@@ -145,7 +149,7 @@ function indexDetail(sym, q) {
   const max = Math.max(...list.map(h => h[1])), total = list.reduce((t, h) => t + h[1], 0);
   return `<div class="item static cols-h head"><span>Holding</span><span>Weight</span><span>Price</span><span>1D</span></div>` +
     list.map(([s, w, name]) => {
-      const m = state.quotes[s] || state.members[s], tag = state.quotes[s] ? 'button' : 'div';
+      const m = Q(s) || state.members[s], tag = Q(s) ? 'button' : 'div';
       name ||= m?.n !== s && m?.n; // headline name, ticker underneath; never the ticker twice
       return `<${tag} class="item cols-h${tag === 'div' ? ' static' : ''}" ${tag === 'button' ? `data-s="${esc(s)}"` : ''}>
         <span>${name ? `${esc(name)}<br><small>${esc(s)}</small>` : esc(s)}</span>
@@ -318,7 +322,7 @@ function renderPortfolio() {
     $('#pf-sum').innerHTML = '<span class="dim">No holdings yet. Press + Add stock, Import / edit or Load CSV.</span>';
     $('#pf-table').innerHTML = ''; pfPlot.set(null); return;
   }
-  const { rows: valued, total, day, pl } = valuePortfolio(holdings, state.quotes, state.base, now);
+  const { rows: valued, total, day, pl } = valuePortfolio(holdings, { ...state.market, ...state.quotes }, state.base, now);
   const rowsHtml = valued.map(({ h, q, value, gain, missing }) => {
     if (missing) {
       return `<div class="item static cols6"><span>${esc(h.sym)}</span><span>${h.shares}</span><span class="neg">${missing}</span><span></span><span></span><span></span></div>`;
@@ -360,7 +364,7 @@ const symShow = open => { symMenu.hidden = !open; symIn.setAttribute('aria-expan
 const symPick = v => { symIn.value = v; symShow(false); $('#pf-qty').focus(); };
 symIn.oninput = () => {
   const t = symIn.value.trim().toUpperCase();
-  const hits = t ? Object.entries(state.quotes).filter(([s, q]) => q.kind === 'stock' && (s.includes(t) || (q.n || '').toUpperCase().includes(t))).slice(0, 8) : [];
+  const hits = t ? Object.entries({ ...state.quotes, ...state.market }).filter(([s, q]) => q.kind === 'stock' && (s.includes(t) || (q.n || '').toUpperCase().includes(t))).slice(0, 8) : [];
   symMenu.innerHTML = hits.map(([s, q]) => `<div role="option" tabindex="-1" data-v="${esc(s)}">${esc(q.n || s)} <small class="dim">${esc(s)}</small></div>`).join('');
   symShow(hits.length > 0);
 };
@@ -375,7 +379,7 @@ symMenu.onkeydown = e => {
 document.addEventListener('click', e => { if (!symMenu.parentNode.contains(e.target)) symShow(false); });
 $('#pf-addform').onsubmit = e => {
   e.preventDefault();
-  const sym = $('#pf-sym').value.trim().toUpperCase(), qty = Number($('#pf-qty').value), when = $('#pf-when').value, q = state.quotes[sym];
+  const sym = $('#pf-sym').value.trim().toUpperCase(), qty = Number($('#pf-qty').value), when = $('#pf-when').value, q = Q(sym);
   const err = m => { $('#pf-adderr').textContent = m; };
   if (!sym || /[,;\s]/.test(sym) || !(qty > 0)) return err('Enter a ticker and a quantity above 0.');
   let cost = null;
@@ -430,7 +434,10 @@ async function load() {
     const age = (Date.now() - new Date(data.generated)) / 60000;
     $('#status').innerHTML = `Yahoo Finance · updated ${new Date(data.generated).toLocaleString('en-GB', { hour12: false })}` +
       (age > 120 ? ' <span class="neg">stale</span>' : '') + (data.failed?.length ? ` <span class="dim">(${data.failed.length} missing)</span>` : '');
-    if (changed) { render(); document.querySelectorAll('#v-mk .panel').forEach(p => p.classList.add('glitch')); }
+    const m = await fetch('data/market.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
+    const mChanged = m && m.generated !== state.marketGenerated;
+    if (mChanged) Object.assign(state, { market: m.quotes, marketGenerated: m.generated });
+    if (changed || mChanged) { render(); document.querySelectorAll('#v-mk .panel').forEach(p => p.classList.add('glitch')); }
   } catch {
     if (state.demo || state.generated) return; // keep real data through a failed refresh
     state.quotes = demoData(await (await fetch('symbols.json')).json()); state.demo = true;

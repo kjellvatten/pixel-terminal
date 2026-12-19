@@ -30,6 +30,9 @@ jobs:
         run: python3 -m unittest discover -s scripts && node --test test/*.test.mjs
       - name: Fetch quotes from Yahoo Finance
         run: python3 scripts/fetch.py
+      - name: Fetch every Nasdaq Stockholm stock for the search
+        run: python3 scripts/fetch_market.py
+        continue-on-error: true # the search falls back to symbols.json if this fails
       - name: Fetch Swedish electricity prices and flows
         run: python3 scripts/fetch_el.py
         continue-on-error: true # the markets page still deploys if these sources are down
