@@ -146,3 +146,10 @@ export function borderEnergy(c) {
   for (const v of c) v > 0 ? (ab += v) : (ba -= v);
   return { ab: (ab * h) / 1000, ba: (ba * h) / 1000, net: ((ab - ba) * h) / 1000 };
 }
+
+// Is symbol s part of the page filter f = { syms, tags, cur } (Sets: index symbols, market list names, currencies)?
+// A stock belongs when it carries one of the list tags or is a holding of one of the indexes.
+export function inFocus(f, s, q, market, holdings) {
+  if (q.kind === 'fx') return f.cur.has(q.n);
+  return f.syms.has(s) || (market[s]?.idx || []).some(t => f.tags.has(t)) || [...f.syms].some(i => holdings[i]?.some(h => h[0] === s));
+}

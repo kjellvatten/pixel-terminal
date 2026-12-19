@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pct, slice, change, convert, parsePortfolio, align, stats, closeOn, pairSeries, valuePortfolio } from '../js/lib.js';
+import { pct, slice, change, convert, parsePortfolio, align, stats, closeOn, pairSeries, valuePortfolio, inFocus } from '../js/lib.js';
 
 const q = { price: 110, prev: 100, d1: { t: [1, 2], c: [100, 110] }, y1: { t: [...Array(30).keys()], c: [...Array(30).keys()].map(i => 50 + i) } };
 
@@ -101,4 +101,18 @@ test('borderEnergy splits the two directions and nets them', async () => {
   const { borderEnergy } = await import('../js/lib.js');
   const e = borderEnergy([1000, -500, 1000, -500, ...Array(20).fill(0)]); // hourly MW
   assert.deepEqual(e, { ab: 2, ba: 1, net: 1 });
+});
+
+test('inFocus: index itself, tagged stocks, index holdings, the currency', () => {
+  const f = { syms: new Set(['^OMX']), tags: new Set(['OMXS30']), cur: new Set(['SEK']) };
+  const market = { 'VOLV-B.ST': { idx: ['OMXS30', 'OMXSPI'] }, 'SMALL.ST': { idx: ['FIRST NORTH'] } };
+  const holdings = { '^OMX': [['ABB.ST', 5]], '^GSPC': [['AAPL', 7]] };
+  const yes = (s, q = { kind: 'stock' }) => inFocus(f, s, q, market, holdings);
+  assert.ok(yes('^OMX', { kind: 'index' }));
+  assert.ok(yes('VOLV-B.ST'));
+  assert.ok(yes('ABB.ST'));
+  assert.ok(!yes('SMALL.ST'));
+  assert.ok(!yes('AAPL'));
+  assert.ok(yes('SEK=X', { kind: 'fx', n: 'SEK' }));
+  assert.ok(!yes('EUR=X', { kind: 'fx', n: 'EUR' }));
 });

@@ -18,6 +18,7 @@
   <span class="dot" aria-hidden="true"></span>
   <span id="status" data-for="mk">CONNECTING...</span>
   <span id="el-status" data-for="el" hidden>CONNECTING...</span>
+  <span data-for="mk"><button id="focus" class="btn on" hidden></button></span>
   <div class="tabs" data-group="range" data-for="mk" aria-label="Time range for the whole dashboard">
     <button class="btn" data-v="1D">1D</button><button class="btn" data-v="1M">1M</button><button class="btn" data-v="1Y">1Y</button>
   </div>
@@ -50,9 +51,9 @@
   <section class="panel" id="p-map">
     <h2>World indexes</h2>
     <div class="row">
-      <span class="dim">Scroll to zoom · drag to move · double-click to reset</span>
+      <span class="dim">Click an index to filter the page · scroll to zoom · drag to move · double-click to reset</span>
     </div>
-    <div class="mapwrap"><canvas id="map" class="px"></canvas><div id="maptip" class="tip" hidden></div></div>
+    <div class="mapwrap"><canvas id="map" class="px"></canvas><div id="maptip" class="tip" hidden></div><div id="mapmenu" class="menu" role="listbox" aria-label="Pick an index" hidden></div></div>
     <div class="fill"><div id="maplist" class="list"></div></div>
   </section>
 
