@@ -48,6 +48,16 @@ def build(entry, kind, day, year):
     return out
 
 
+def member(day):
+    """Price-only quote for an index holding: one intraday call, name from Yahoo."""
+    meta, _, dc = series(day)
+    price = meta.get("regularMarketPrice") or (dc[-1] if dc else None)
+    if price is None:
+        raise ValueError("no price")
+    return {"n": meta.get("shortName") or meta.get("longName"), "currency": meta.get("currency"),
+            "price": price, "prev": meta.get("chartPreviousClose") or meta.get("previousClose") or price}
+
+
 def main():
     symbols = json.loads((ROOT / "symbols.json").read_text())
     quotes, failed = {}, []
@@ -62,10 +72,18 @@ def main():
             time.sleep(0.3)
     if not quotes:
         sys.exit("no symbols fetched; not writing data")
+    holdings = json.loads((ROOT / "holdings.json").read_text())
+    members = {}
+    for sym in sorted({h[0] for k, v in holdings.items() if not k.startswith("_") for h in v} - quotes.keys()):
+        try:
+            members[sym] = member(get_chart(sym, "1d", "1d"))
+        except Exception as e:
+            print(f"skip member {sym}: {e}", file=sys.stderr)
+        time.sleep(0.1)
     out = ROOT / "data" / "quotes.json"
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps({"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                               "failed": failed, "quotes": quotes}, separators=(",", ":")))
+                               "failed": failed, "quotes": quotes, "members": members}, separators=(",", ":")))
     print(f"wrote {len(quotes)} symbols, {len(failed)} failed")
 
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pct, slice, change, convert, parsePortfolio, align } from '../js/lib.js';
+import { pct, slice, change, convert, parsePortfolio, align, stats, closeOn } from '../js/lib.js';
 
 const q = { price: 110, prev: 100, d1: { t: [1, 2], c: [100, 110] }, y1: { t: [...Array(30).keys()], c: [...Array(30).keys()].map(i => 50 + i) } };
 
@@ -33,4 +33,23 @@ test('align forward-fills across holidays', () => {
   const rows = align([{ t: [d(1), d(2), d(3)], c: [1, 2, 3] }, { t: [d(2), d(4)], c: [20, 40] }]);
   assert.deepEqual(rows.map(r => [r.date, ...r.values]), [
     ['2026-01-02', 2, 20], ['2026-01-03', 3, 20], ['2026-01-04', 3, 40]]);
+});
+
+test('stats: ranges, returns, flat series has zero volatility', () => {
+  const s = stats(q);
+  assert.deepEqual(s.day, [100, 110]);
+  assert.deepEqual(s.year, [50, 110]);
+  assert.equal(s.perf['1W'], pct(110, 74));
+  assert.equal(s.perf['3M'], null);
+  const flat = stats({ price: 5, prev: 5, d1: { t: [], c: [] }, y1: { t: [1, 2, 3], c: [5, 5, 5] } });
+  assert.equal(flat.vol, 0);
+});
+
+test('closeOn picks that day or the last trading day before it', () => {
+  const d = n => Date.UTC(2026, 0, n) / 1000 + 14 * 3600; // 14:00 UTC closes
+  const qq = { y1: { t: [d(5), d(6), d(9)], c: [1, 2, 3] } };
+  assert.equal(closeOn(qq, '2026-01-06'), 2);
+  assert.equal(closeOn(qq, '2026-01-08'), 2);
+  assert.equal(closeOn(qq, '2026-02-01'), 3);
+  assert.equal(closeOn(qq, '2026-01-01'), null);
 });

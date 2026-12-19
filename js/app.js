@@ -1,4 +1,4 @@
-import { slice, change, convert, parsePortfolio, align, pct } from './lib.js';
+import { slice, change, convert, parsePortfolio, align, pct, stats, closeOn } from './lib.js';
 import { LAND } from './worldmap.js';
 
 const $ = s => document.querySelector(s);
@@ -12,7 +12,7 @@ const cls = v => (v >= 0 ? 'pos' : 'neg');
 const store = { get: (k, d) => localStorage.getItem(`pt.${k}`) ?? d, set: (k, v) => localStorage.setItem(`pt.${k}`, v) };
 
 const state = {
-  quotes: {}, demo: false, filter: 'all', query: '', range: '1Y', mapRange: '1D',
+  quotes: {}, members: {}, holdings: {}, rates: {}, demo: false, filter: 'all', query: '', range: store.get('range', '1Y'), pfmode: 'date',
   sel: store.get('sel', '^GSPC'), from: store.get('from', 'USD'), to: store.get('to', 'EUR'),
   base: store.get('base', 'USD'), pf: store.get('pf', ''),
 };
@@ -139,12 +139,14 @@ function dropdown(sel) {
 document.querySelectorAll('select').forEach(dropdown);
 
 /* ---------- tabs ---------- */
+document.querySelectorAll('[data-group=range] .btn').forEach(b => b.classList.toggle('on', b.dataset.v === state.range));
 document.querySelectorAll('.tabs').forEach(g => g.addEventListener('click', e => {
   const b = e.target.closest('.btn'); if (!b) return;
   g.querySelectorAll('.btn').forEach(x => x.classList.toggle('on', x === b));
-  state[{ filter: 'filter', range: 'range', maprange: 'mapRange' }[g.dataset.group]] = b.dataset.v;
-  g.closest('.panel').classList.remove('glitch'); void g.offsetWidth; g.closest('.panel').classList.add('glitch');
-  render();
+  state[g.dataset.group] = b.dataset.v;
+  if (g.dataset.group === 'range') store.set('range', b.dataset.v);
+  // redraw only what the tab changes; the panel glow is kept for real data refreshes
+  ({ filter: renderList, range: () => { renderList(); renderChart(); drawMap(); renderMapList(); }, pfmode: addMode })[g.dataset.group]();
 }));
 $('#search').oninput = e => { state.query = e.target.value.trim().toUpperCase(); renderList(); };
 
@@ -180,6 +182,51 @@ function renderChart() {
   $('#c-chg').className = cls(ch); $('#c-chg').textContent = `${sign(ch)} ${state.range}`;
   main.label = tlabel(state.range);
   main.set(s.t, s.c, state.range === '1D' ? q.prev : null);
+  $('#detail').innerHTML = q.kind === 'index' ? indexDetail(sym, q) : q.kind === 'fx' ? fxDetail(q) : stockDetail(sym, q);
+}
+$('#detail').onclick = e => { const b = e.target.closest('.item[data-s]'); if (b) select(b.dataset.s); };
+
+/* ---------- under the chart: index holdings, stock key figures, FX policy rates ---------- */
+const chg = ch => (ch == null ? '<span class="dim">--</span>' : `<span class="${cls(ch)}">${sign(ch)}</span>`);
+function indexDetail(sym, q) {
+  const list = state.holdings[sym];
+  if (!list) return `<div class="note">No holdings list for ${esc(q.n || sym)} yet. Add its largest holdings to holdings.json.</div>`;
+  const max = Math.max(...list.map(h => h[1])), total = list.reduce((t, h) => t + h[1], 0);
+  return `<div class="item static cols-h head"><span>Holding</span><span>Weight</span><span>Price</span><span>1D</span></div>` +
+    list.map(([s, w, name]) => {
+      const m = state.quotes[s] || state.members[s], tag = state.quotes[s] ? 'button' : 'div';
+      name ||= m?.n !== s && m?.n; // headline name, ticker underneath; never the ticker twice
+      return `<${tag} class="item cols-h${tag === 'div' ? ' static' : ''}" ${tag === 'button' ? `data-s="${esc(s)}"` : ''}>
+        <span>${name ? `${esc(name)}<br><small>${esc(s)}</small>` : esc(s)}</span>
+        <span class="wbar"><i><b style="width:${(w / max) * 100}%"></b></i>${w.toFixed(1)}%</span>
+        <span>${fmt(m?.price)} <small>${esc(m?.currency || '')}</small></span>${chg(m ? pct(m.price, m.prev) : null)}</${tag}>`;
+    }).join('') + `<div class="note">Top ${list.length} holdings, ${total.toFixed(0)}% of the index. Weights are approximate (holdings.json).</div>`;
+}
+function rangeBar(title, [lo, hi], price) {
+  const at = hi > lo ? ((price - lo) / (hi - lo)) * 100 : 50;
+  return `<div class="stat"><h3>${title}</h3><div class="range"><b style="left:${at}%"></b></div><div><span>${fmt(lo)}</span><span>${fmt(hi)}</span></div></div>`;
+}
+function stockDetail(sym, q) {
+  const st = stats(q);
+  const inIdx = Object.entries(state.holdings).flatMap(([i, list]) => list.filter(h => h[0] === sym).map(h => [i, h[1]]));
+  return `<div class="stats">
+    ${rangeBar('Day range', st.day, q.price)}${rangeBar('52-week range', st.year, q.price)}
+    <div class="stat"><h3>Performance</h3><div class="chips">${Object.entries(st.perf).map(([k, v]) => `<span><small>${k}</small>${chg(v)}</span>`).join('')}
+      <span><small>vs 52W high</small>${chg(st.year[1] ? pct(q.price, st.year[1]) : null)}</span></div></div>
+    <div class="stat"><h3>Volatility 1Y</h3><span class="v">${st.vol == null ? '--' : st.vol.toFixed(1) + '%'}</span></div>
+    <div class="stat"><h3>In indexes</h3>${inIdx.length ? inIdx.map(([i, w]) =>
+      `<div>${esc(state.quotes[i]?.n || i)} <span class="dim">${w.toFixed(1)}%</span></div>`).join('') : '<span class="dim">Not in any top-10 list</span>'}</div>
+  </div>`;
+}
+function fxDetail(q) {
+  const R = state.rates.rates || {}, pair = ['USD', q.n];
+  const val = c => R[c]?.rate == null ? '--' : `${R[c].label || R[c].rate.toFixed(2)}%`;
+  const diff = R.USD?.rate != null && R[q.n]?.rate != null ? R.USD.rate - R[q.n].rate : null;
+  return `<div class="stats">${pair.map(c => `<div class="stat"><h3>${esc(c)} · ${esc(R[c]?.bank || 'Unknown bank')}</h3><span class="v">${esc(val(c))}</span></div>`).join('')}
+    <div class="stat"><h3>Rate gap USD − ${esc(q.n)}</h3><span class="v ${diff == null ? '' : cls(diff)}">${diff == null ? '--' : `${diff >= 0 ? '+' : ''}${diff.toFixed(2)} pp`}</span></div></div>
+    <div class="item static cols4 head" style="margin-top:10px"><span>Currency</span><span style="grid-column:span 2">Central bank</span><span>Policy rate</span></div>` +
+    Object.keys(R).map(c => `<div class="item static cols4${pair.includes(c) ? ' sel' : ''}"><span>${esc(c)}</span><span style="grid-column:span 2;font:inherit">${esc(R[c].bank)}</span><span>${esc(val(c))}</span></div>`).join('') +
+    `<div class="note">Policy rates as of ${esc(state.rates.asof || '?')}, kept by hand in rates.json.</div>`;
 }
 
 /* ---------- world map: wheel to zoom, drag to pan, double-click to reset ---------- */
@@ -206,9 +253,9 @@ function drawMap() {
     if (LAND[y][x] === '#') ctx.fillRect(sx(x), sy(y), dot, dot);
   ctx.font = '500 11px Inter, sans-serif';
   for (const [s, q] of mapIndexes()) {
-    const [cx, cy] = cellOf(q), ch = change(q, state.mapRange), col = ch >= 0 ? '95,255,136' : '255,92,92';
-    const big = s === mapHover || (blinkOn && Math.abs(ch) >= (state.mapRange === '1D' ? 1 : 10));
-    const a = Math.min(1, 0.45 + Math.abs(ch) / (state.mapRange === '1D' ? 2 : 20)), r = Math.min(7, Math.max(3.5, k * 1.2)) * (big ? 1.5 : 1);
+    const [cx, cy] = cellOf(q), ch = change(q, state.range), col = ch >= 0 ? '95,255,136' : '255,92,92';
+    const big = s === mapHover || (blinkOn && Math.abs(ch) >= (state.range === '1D' ? 1 : 10));
+    const a = Math.min(1, 0.45 + Math.abs(ch) / (state.range === '1D' ? 2 : 20)), r = Math.min(7, Math.max(3.5, k * 1.2)) * (big ? 1.5 : 1);
     const px = sx(cx + 0.5), py = sy(cy + 0.5);
     Object.assign(ctx, { fillStyle: `rgba(${col},${a})`, shadowColor: `rgb(${col})`, shadowBlur: big ? 14 : 6 });
     ctx.fillRect(Math.round(px - r), Math.round(py - r), Math.round(2 * r), Math.round(2 * r));
@@ -231,7 +278,7 @@ function nearestIndex(e) {
 }
 let drag = null;
 mapCv.addEventListener('wheel', e => {
-  if (!e.ctrlKey && !e.metaKey) return; // plain scroll scrolls the page; trackpad pinch arrives as ctrl+wheel
+  if (view.s <= 1 && e.deltaY > 0) return; // already fully out: let the page scroll on instead of trapping it
   e.preventDefault();
   const [mx, my] = mapPoint(e), s0 = view.s;
   view.s *= Math.exp(-e.deltaY * 0.0015); clampView();
@@ -253,7 +300,7 @@ mapCv.addEventListener('mousemove', e => {
   if (s !== mapHover) { mapHover = s; drawMap(); }
   mapCv.style.cursor = s ? 'pointer' : view.s > 1 ? 'grab' : 'default';
   if (!s) { tip.hidden = true; return; }
-  const q = state.quotes[s], ch = change(q, state.mapRange);
+  const q = state.quotes[s], ch = change(q, state.range);
   tip.innerHTML = `${esc(q.n)} <b>${fmt(q.price)}</b> <span class="${cls(ch)}">${sign(ch)}</span>`;
   tip.hidden = false;
   tip.style.left = `${Math.min(e.clientX - r.left + 14, r.width - tip.offsetWidth)}px`;
@@ -265,7 +312,7 @@ new ResizeObserver(drawMap).observe(mapCv);
 if (!REDUCED) setInterval(() => { blinkOn = !blinkOn; drawMap(); }, 700);
 
 function renderMapList() {
-  const rows = mapIndexes().map(([s, q]) => [s, q, change(q, state.mapRange)]).sort((a, b) => b[2] - a[2]);
+  const rows = mapIndexes().map(([s, q]) => [s, q, change(q, state.range)]).sort((a, b) => b[2] - a[2]);
   const max = Math.max(...rows.map(r => Math.abs(r[2])), 0.01);
   $('#maplist').innerHTML = rows.map(([s, q, ch]) => {
     const n = Math.round((Math.abs(ch) / max) * 10);
@@ -325,7 +372,7 @@ function renderPortfolio() {
   fillSelect($('#pf-base'), state.base, curs);
   const { holdings } = parsePortfolio(state.pf);
   if (!holdings.length) {
-    $('#pf-sum').innerHTML = '<span class="dim">No holdings yet. Press Import / edit or Load CSV.</span>';
+    $('#pf-sum').innerHTML = '<span class="dim">No holdings yet. Press + Add stock, Import / edit or Load CSV.</span>';
     $('#pf-table').innerHTML = ''; pfPlot.set([], []); return;
   }
   let total = 0, day = 0, pl = 0, plKnown = false;
@@ -361,6 +408,35 @@ function savePortfolio(text) {
   $('#pf-err').textContent = errors.length ? `SKIPPED ${errors.join(' | ')}` : '';
   state.pf = text; store.set('pf', text); renderPortfolio();
 }
+/* + Add stock: one holding at a time; a purchase date is turned into that day's close */
+function addMode() {
+  const el = $('#pf-when'), date = state.pfmode === 'date';
+  el.value = ''; el.type = date ? 'date' : 'number';
+  el.placeholder = date ? '' : 'Total paid'; el.setAttribute('aria-label', date ? 'Purchase date' : 'Total paid, in the stock\'s currency');
+}
+$('#pf-add').onclick = () => {
+  const f = $('#pf-addform'); f.hidden = !f.hidden; $('#pf-add').setAttribute('aria-expanded', !f.hidden);
+  $('#pf-syms').innerHTML = Object.entries(state.quotes).filter(([, q]) => q.kind === 'stock')
+    .map(([s, q]) => `<option value="${esc(s)}">${esc(q.n || s)}</option>`).join('');
+  if (!f.hidden) $('#pf-sym').focus();
+};
+$('#pf-addform').onsubmit = e => {
+  e.preventDefault();
+  const sym = $('#pf-sym').value.trim().toUpperCase(), qty = Number($('#pf-qty').value), when = $('#pf-when').value, q = state.quotes[sym];
+  const err = m => { $('#pf-adderr').textContent = m; };
+  if (!sym || /[,;\s]/.test(sym) || !(qty > 0)) return err('Enter a ticker and a quantity above 0.');
+  let cost = null;
+  if (when && state.pfmode === 'date') {
+    cost = closeOn(q, when);
+    if (cost == null) return err(q ? 'No price for that date (only the last year is available).' : `${sym} has no price data. Add it to symbols.json, or enter the total paid.`);
+  } else if (when) {
+    if (!(Number(when) >= 0)) return err('Enter the total paid as a number.');
+    cost = Number(when) / qty;
+  }
+  err('');
+  savePortfolio(`${state.pf.trimEnd()}${state.pf.trim() ? '\n' : ''}${sym},${qty}${cost == null ? '' : `,${+cost.toFixed(4)}`}`);
+  e.target.reset(); addMode(); $('#pf-sym').focus();
+};
 $('#pf-save').onclick = () => savePortfolio($('#pf-text').value);
 $('#pf-file').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -387,12 +463,17 @@ function demoData(symbols) {
 }
 
 async function load() {
+  if (!state.rates.rates) { // hand-kept reference files, loaded once
+    const get = f => fetch(f).then(r => r.json()).catch(() => ({}));
+    [state.holdings, state.rates] = await Promise.all([get('holdings.json'), get('rates.json')]);
+    delete state.holdings._note;
+  }
   try {
     const r = await fetch('data/quotes.json', { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
     const changed = JSON.stringify(Object.keys(data.quotes)) !== JSON.stringify(Object.keys(state.quotes)) || data.generated !== state.generated;
-    Object.assign(state, { quotes: data.quotes, demo: false, generated: data.generated });
+    Object.assign(state, { quotes: data.quotes, members: data.members || {}, demo: false, generated: data.generated });
     const age = (Date.now() - new Date(data.generated)) / 60000;
     $('#status').innerHTML = `Yahoo Finance · updated ${new Date(data.generated).toLocaleString('en-GB', { hour12: false })}` +
       (age > 120 ? ' <span class="neg">stale</span>' : '') + (data.failed?.length ? ` <span class="dim">(${data.failed.length} missing)</span>` : '');
@@ -400,6 +481,10 @@ async function load() {
   } catch {
     if (state.demo) return;
     state.quotes = demoData(await (await fetch('symbols.json')).json()); state.demo = true;
+    for (const [s] of Object.values(state.holdings).flat()) { // demo prices for index holdings
+      const p = 20 + ((s.length * 37 + s.charCodeAt(0) * 13) % 400);
+      state.members[s] ||= { n: s, currency: 'USD', price: p, prev: p * (1 + ((s.charCodeAt(1) % 7) - 3) / 100) };
+    }
     $('#status').innerHTML = '<span class="neg">Demo data, no feed.</span> <span class="dim">Run scripts/fetch.py</span>';
     render();
   }

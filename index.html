@@ -16,6 +16,9 @@
   <span class="logo">PIXEL<span class="blink">_</span>TERMINAL</span>
   <span class="dot" aria-hidden="true"></span>
   <span id="status">CONNECTING...</span>
+  <div class="tabs" data-group="range" aria-label="Time range for the whole dashboard">
+    <button class="btn" data-v="1D">1D</button><button class="btn" data-v="1M">1M</button><button class="btn" data-v="1Y">1Y</button>
+  </div>
   <span id="clock"></span>
   <button id="snd" class="btn" aria-pressed="true">SND:ON</button>
 </header>
@@ -28,30 +31,25 @@
       <button class="btn on" data-v="all">ALL</button><button class="btn" data-v="index">IDX</button><button class="btn" data-v="stock">STK</button><button class="btn" data-v="fx">FX</button>
     </div>
     <input id="search" placeholder="Search ticker or name" aria-label="Search symbols" autocomplete="off">
-    <div id="list" class="list"></div>
+    <div class="fill"><div id="list" class="list"></div></div>
   </section>
 
   <section class="panel" id="p-chart">
     <h2 id="c-title">Chart</h2>
     <div class="row">
       <span id="c-price" class="big"></span><span id="c-chg"></span>
-      <div class="tabs push" data-group="range">
-        <button class="btn" data-v="1D">1D</button><button class="btn" data-v="1M">1M</button><button class="btn on" data-v="1Y">1Y</button>
-      </div>
     </div>
     <canvas id="chart" class="px tall"></canvas>
+    <div class="fill"><div id="detail" class="list"></div></div>
   </section>
 
   <section class="panel" id="p-map">
     <h2>World indexes</h2>
     <div class="row">
-      <span class="dim">Ctrl/⌘ + scroll to zoom · drag to move · double-click to reset</span>
-      <div class="tabs push" data-group="maprange">
-        <button class="btn on" data-v="1D">1D</button><button class="btn" data-v="1M">1M</button><button class="btn" data-v="1Y">1Y</button>
-      </div>
+      <span class="dim">Scroll to zoom · drag to move · double-click to reset</span>
     </div>
     <div class="mapwrap"><canvas id="map" class="px"></canvas><div id="maptip" class="tip" hidden></div></div>
-    <div id="maplist" class="list short"></div>
+    <div class="fill"><div id="maplist" class="list"></div></div>
   </section>
 
   <section class="panel" id="p-fx">
@@ -70,10 +68,19 @@
   <section class="panel" id="p-port">
     <h2>Portfolio</h2>
     <div class="row">
+      <button class="btn primary" id="pf-add" aria-expanded="false">+ Add stock</button>
       <button class="btn" id="pf-edit">Import / edit</button>
       <label class="btn">Load CSV<input type="file" id="pf-file" accept=".csv,text/csv,text/plain" hidden></label>
       <select id="pf-base" class="push" aria-label="Portfolio currency"></select>
     </div>
+    <form id="pf-addform" class="row" hidden>
+      <input id="pf-sym" list="pf-syms" placeholder="Ticker" aria-label="Ticker" autocomplete="off" required>
+      <datalist id="pf-syms"></datalist>
+      <input id="pf-qty" type="number" min="0" step="any" placeholder="Quantity" aria-label="Quantity" required>
+      <div class="tabs" data-group="pfmode"><button type="button" class="btn on" data-v="date">Purchase date</button><button type="button" class="btn" data-v="paid">Total paid</button></div>
+      <input id="pf-when" type="date" aria-label="Purchase date">
+      <button class="btn primary">Add</button><span id="pf-adderr" class="neg"></span>
+    </form>
     <div id="pf-editor" hidden>
       <textarea id="pf-text" rows="6" spellcheck="false" aria-label="Portfolio CSV"
         placeholder="TICKER,SHARES,COST&#10;AAPL,10,150&#10;VOLV-B.ST,50,220&#10;# cost per share in the stock's own currency"></textarea>

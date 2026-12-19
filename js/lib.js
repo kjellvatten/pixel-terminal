@@ -53,3 +53,29 @@ export function align(list) {
   }
   return rows;
 }
+
+// Stock key figures from the series we already have: ranges, returns, 1Y volatility.
+export function stats(q) {
+  const y = q.y1.c, d = q.d1.c.length ? q.d1.c : [q.prev, q.price];
+  const back = n => (y.length > n ? pct(q.price, y[y.length - 1 - n]) : null);
+  const jan1 = Date.UTC(new Date(q.y1.t.at(-1) * 1000).getUTCFullYear(), 0, 1) / 1000;
+  const ytdI = q.y1.t.findIndex(t => t >= jan1);
+  const r = y.slice(1).map((v, i) => Math.log(v / y[i]));
+  const mean = r.reduce((s, v) => s + v, 0) / (r.length || 1);
+  const vol = r.length > 1 ? Math.sqrt(r.reduce((s, v) => s + (v - mean) ** 2, 0) / (r.length - 1) * 252) * 100 : null;
+  return {
+    day: [Math.min(...d, q.price), Math.max(...d, q.price)],
+    year: [Math.min(...y, q.price), Math.max(...y, q.price)],
+    perf: { '1W': back(5), '1M': back(21), '3M': back(63), YTD: ytdI > 0 ? pct(q.price, y[ytdI - 1]) : null, '1Y': y.length ? pct(q.price, y[0]) : null },
+    vol,
+  };
+}
+
+// Daily close on a calendar date (YYYY-MM-DD), or the last close before it; null outside the 1Y series.
+export function closeOn(q, date) {
+  const t = Date.parse(date) / 1000 + 86400; // end of that day, UTC
+  if (!q?.y1.t.length || !(t > q.y1.t[0])) return null;
+  let i = q.y1.t.length - 1;
+  while (q.y1.t[i] >= t) i--;
+  return q.y1.c[i];
+}
