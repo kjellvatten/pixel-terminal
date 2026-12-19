@@ -1,6 +1,6 @@
 import unittest
 
-from fetch import build
+from fetch import build, member
 
 
 def resp(ts, closes, **meta):
@@ -23,6 +23,10 @@ class BuildTest(unittest.TestCase):
     def test_empty_raises(self):
         with self.assertRaises(ValueError):
             build({"s": "X"}, "fx", resp([], []), resp([], []))
+
+    def test_member_reads_meta(self):
+        m = member(resp([1], [5.0], shortName="Apple Inc.", currency="USD", regularMarketPrice=6.0, chartPreviousClose=5.5))
+        self.assertEqual(m, {"n": "Apple Inc.", "currency": "USD", "price": 6.0, "prev": 5.5})
 
 
 if __name__ == "__main__":

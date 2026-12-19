@@ -1,0 +1,19 @@
+{
+  "_note": "Central bank policy rates in %. Hand-kept: update after each rate decision. null = not filled in yet.",
+  "asof": "2026-12-18",
+  "rates": {
+    "USD": {"bank": "Federal Reserve", "rate": 4.25, "label": "4.00–4.25"},
+    "EUR": {"bank": "ECB (deposit rate)", "rate": 2.75},
+    "GBP": {"bank": "Bank of England", "rate": 4.00},
+    "JPY": {"bank": "Bank of Japan", "rate": 1.50},
+    "CHF": {"bank": "Swiss National Bank", "rate": 0.00},
+    "SEK": {"bank": "Riksbank", "rate": 2.00},
+    "NOK": {"bank": "Norges Bank", "rate": 4.50},
+    "DKK": {"bank": "Danmarks Nationalbank", "rate": null},
+    "CAD": {"bank": "Bank of Canada", "rate": 2.75},
+    "AUD": {"bank": "Reserve Bank of Australia", "rate": 4.85},
+    "CNY": {"bank": "People's Bank of China (1Y LPR)", "rate": null},
+    "INR": {"bank": "Reserve Bank of India", "rate": 6.00},
+    "BRL": {"bank": "Banco Central do Brasil (Selic)", "rate": 13.75}
+  }
+}

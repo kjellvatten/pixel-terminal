@@ -28,7 +28,7 @@
       <button class="btn on" data-v="all">ALL</button><button class="btn" data-v="index">IDX</button><button class="btn" data-v="stock">STK</button><button class="btn" data-v="fx">FX</button>
     </div>
     <input id="search" placeholder="Search ticker or name" aria-label="Search symbols" autocomplete="off">
-    <div id="list" class="list"></div>
+    <div class="fill"><div id="list" class="list"></div></div>
   </section>
 
   <section class="panel" id="p-chart">
@@ -40,6 +40,7 @@
       </div>
     </div>
     <canvas id="chart" class="px tall"></canvas>
+    <div class="fill"><div id="detail" class="list"></div></div>
   </section>
 
   <section class="panel" id="p-map">
