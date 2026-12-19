@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-from fetch import HEADERS
+from fetch import get_json
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BATCH = 20  # Yahoo's spark limit per request
@@ -23,12 +23,6 @@ NORDIC = [("STO", "MAIN_MARKET", ".ST", "OMXSPI"), ("STO", "FIRST_NORTH", ".ST",
 # shortcut: hand-kept OMXS30 members (Dec 2026), reviewed each January and July; fetch from Nasdaq if it goes stale
 OMXS30 = set("""ABB ADDT-B ALFA ASSA-B ATCO-A ATCO-B AZN BOL EPI-A EQT ERIC-B ESSITY-B EVO GETI-B HEXA-B HM-B INVE-B
 LIFCO-B NDA-SE NIBE-B SAAB-B SAND SCA-B SEB-A SHB-A SKF-B SWED-A TEL2-B TELIA VOLV-B""".split())
-
-
-def get_json(url):
-    req = urllib.request.Request(url, headers={**HEADERS, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)
 
 
 def rows_of(obj):
