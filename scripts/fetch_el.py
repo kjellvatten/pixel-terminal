@@ -1,10 +1,13 @@
-"""Fetch Swedish spot prices (elprisetjustnu.se) and cross-border flows (Svenska kraftnät open data) into data/el.json.
+"""Fetch Swedish spot prices (elprisetjustnu.se), Swedish cross-border flows (Svenska kraftnät open data)
+and European cross-border flows (Energy-Charts, Fraunhofer ISE, CC BY 4.0) into data/el.json.
 
 Run: python3 scripts/fetch_el.py   (stdlib only, no installs)
 """
 import json
+import os
 import pathlib
 import sys
+import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -16,6 +19,17 @@ AREAS = ("SE1", "SE2", "SE3", "SE4")
 SVK = "https://data.svk.se/api/action/datastore_search"
 FLOWS = "4aa94b88-9f42-4f0a-a6a8-8e47aadc782a"  # "Physical Power Flows", 15 min, updated daily
 SE = ZoneInfo("Europe/Stockholm")
+EC = "https://api.energy-charts.info/cbpf"
+# Focal countries asked for; together their neighbours cover most borders from Iberia to the Baltics.
+EC_FOCUS = ("de", "fr", "pl", "nl", "no", "fi", "dk", "at", "it", "es", "ee", "lt")
+EC_NAMES = {  # Energy-Charts neighbour names -> codes used on the map
+    "Austria": "AT", "Belgium": "BE", "Czech Republic": "CZ", "Czechia": "CZ", "Denmark": "DK", "Estonia": "EE",
+    "Finland": "FI", "France": "FR", "Germany": "DE", "Great Britain": "GB", "United Kingdom": "GB", "Greece": "GR",
+    "Hungary": "HU", "Ireland": "IE", "Italy": "IT", "Latvia": "LV", "Lithuania": "LT", "Luxembourg": "LU",
+    "Netherlands": "NL", "Norway": "NO", "Poland": "PL", "Portugal": "PT", "Slovakia": "SK", "Slovenia": "SI",
+    "Spain": "ES", "Sweden": "SE", "Switzerland": "CH", "Croatia": "HR", "Romania": "RO", "Belarus": "BY",
+    "Russia": "RU", "Ukraine": "UA", "Montenegro": "ME", "Serbia": "RS", "Malta": "MT", "Bulgaria": "BG",
+}
 
 
 def get(url):
@@ -77,9 +91,63 @@ def flows():
             "borders": {k: [round(p.get(s, 0), 1) for s in t] for k, p in sorted(pairs.items())}}
 
 
+def hourly(c):
+    """A day of values at any resolution (15 min, 1 h; 23-25 hours) -> hourly averages, nulls skipped."""
+    n = max(1, round(len(c) / 24))
+    out = []
+    for i in range(0, len(c), n):
+        v = [x for x in c[i:i + n] if x is not None]
+        out.append(sum(v) / len(v) if v else 0)
+    return out
+
+
+def cbpf_borders(focus, res, borders):
+    """One Energy-Charts cbpf answer (GW, positive = import into the focal country) -> borders["DE-FR"] = hourly MW,
+    positive = flow from the first country to the second. A border already seen from its other side is kept as it was."""
+    a = focus.upper()
+    for c in res.get("countries") or []:
+        b = EC_NAMES.get(c.get("name"))
+        if not b:
+            print(f"energy-charts: unknown neighbour {c.get('name')!r} of {a}", file=sys.stderr)
+            continue
+        if b == a or f"{b}-{a}" in borders or not c.get("data"):
+            continue
+        borders[f"{a}-{b}"] = [round(-v * 1000, 1) for v in hourly(c["data"])]
+    return borders
+
+
+def europe(day, prev=None):
+    """European borders for one complete day. Reuses the live site's copy when it already holds that day,
+    because Energy-Charts allows about 2 requests a minute and the job runs every 15 minutes."""
+    if prev and prev.get("date") == day.isoformat():
+        return prev
+    borders = {}
+    for i, focus in enumerate(EC_FOCUS):
+        if i >= 3:
+            time.sleep(31)  # burst of 4, then 2 a minute
+        try:
+            cbpf_borders(focus, get(f"{EC}?{urllib.parse.urlencode({'country': focus, 'start': day, 'end': day})}"), borders)
+        except Exception as e:
+            print(f"skip energy-charts {focus}: {e}", file=sys.stderr)
+    return {"date": day.isoformat(), "borders": borders} if borders else None
+
+
+def live_europe():
+    """europe block of the el.json the site serves now, or None (first run, local run, site down)."""
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if "/" not in repo:
+        return None
+    owner, name = repo.split("/", 1)
+    try:
+        return get(f"https://{owner.lower()}.github.io/{name}/data/el.json").get("europe")
+    except Exception as e:
+        print(f"no live el.json to reuse: {e}", file=sys.stderr)
+        return None
+
+
 def main():
     today = datetime.now(SE).date()
-    out = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "prices": {}, "flows": None}
+    out = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "prices": {}, "flows": None, "europe": None}
     for day in (today, today + timedelta(days=1)):
         p = prices(day)
         if p:
@@ -88,12 +156,15 @@ def main():
         out["flows"] = flows()
     except Exception as e:
         print(f"skip flows: {e}", file=sys.stderr)
+    prev = live_europe()
+    out["europe"] = europe(today - timedelta(days=1), prev) or prev  # an older day beats an empty map
     if not out["prices"] and not out["flows"]:
         sys.exit("no electricity data fetched; not writing data")
     path = ROOT / "data" / "el.json"
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(out, separators=(",", ":")))
-    print(f"wrote prices for {list(out['prices'])}, flows for {out['flows'] and out['flows']['date']}")
+    print(f"wrote prices for {list(out['prices'])}, flows for {out['flows'] and out['flows']['date']}, "
+          f"{len((out['europe'] or {}).get('borders', {}))} European borders")
 
 
 if __name__ == "__main__":

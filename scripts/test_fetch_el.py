@@ -2,7 +2,7 @@ import unittest
 
 from datetime import date, datetime, timezone
 
-from fetch_el import last_full_day, net_flows
+from fetch_el import cbpf_borders, europe, hourly, last_full_day, net_flows
 
 T = datetime(2026, 12, 12, 23, tzinfo=timezone.utc)
 
@@ -27,6 +27,22 @@ class NetFlowsTest(unittest.TestCase):
     def test_partial_newest_day_is_skipped(self):
         self.assertEqual(last_full_day("2026-12-19T13:45:00"), date(2026, 12, 18))
         self.assertEqual(last_full_day("2026-12-18T23:45:00"), date(2026, 12, 18))
+
+
+class EuropeTest(unittest.TestCase):
+    def test_hourly_averages_quarters_and_skips_nulls(self):
+        self.assertEqual(hourly([1, 3, None, 4] + [0] * 92)[:2], [8 / 3, 0])
+        self.assertEqual(len(hourly([1] * 100)), 25)  # autumn day: 25 hours
+
+    def test_cbpf_sign_and_one_side_per_border(self):
+        b = cbpf_borders("de", {"countries": [{"name": "France", "data": [0.5] * 24}, {"name": "Atlantis", "data": [1] * 24}]}, {})
+        self.assertEqual(b, {"DE-FR": [-500.0] * 24})  # positive cbpf = import into Germany = flow FR -> DE
+        cbpf_borders("fr", {"countries": [{"name": "Germany", "data": [-0.5] * 24}]}, b)
+        self.assertEqual(list(b), ["DE-FR"])
+
+    def test_live_copy_of_same_day_is_reused(self):
+        prev = {"date": "2026-12-18", "borders": {"DE-FR": [1]}}
+        self.assertIs(europe(date(2026, 12, 18), prev), prev)
 
 
 if __name__ == "__main__":
