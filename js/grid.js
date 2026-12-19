@@ -3,7 +3,7 @@
 // Wheel zooms, drag pans, double-click resets, like the markets map.
 import { EU, BOX } from './europemap.js';
 import { gridBorders, borderEnergy } from './lib.js';
-import { chart } from './chart.js';
+import { chart, panZoom } from './chart.js';
 import { blip } from './app.js';
 
 const $ = s => document.querySelector(s);
@@ -91,11 +91,6 @@ $('#g-list').onclick = e => { const b = e.target.closest('.item[data-k]'); if (b
 $('#g-filter').onclick = e => { const b = e.target.closest('.btn'); if (!b) return; st.filter = b.dataset.f || null; renderSide(); draw(); };
 
 /* ---------- drawing ---------- */
-function clampView() {
-  view.s = Math.min(5, Math.max(1, view.s));
-  view.x = Math.min(MW - MW / view.s, Math.max(0, view.x));
-  view.y = Math.min(MH - MH / view.s, Math.max(0, view.y));
-}
 const px = () => (cv.clientWidth / MW) * view.s; // css px per cell
 const scr = n => { const [x, y] = cell(n), k = px(); return [(x - view.x) * k, (y - view.y) * k]; };
 function draw() {
@@ -170,25 +165,9 @@ function tipHtml(h) {
     Net <span class="pos">${Math.abs(l.net).toFixed(1)} GWh</span> ${l.net >= 0 ? `${l.a} → ${l.b}` : `${l.b} → ${l.a}`}<br>
     <span class="dim">Average ${Math.round(Math.abs(avg))} MW toward ${avg >= 0 ? l.b : l.a}</span>`;
 }
-let drag = null;
-cv.addEventListener('wheel', e => {
-  if (view.s <= 1 && e.deltaY > 0) return; // fully out: let the page scroll on
-  e.preventDefault();
-  const r = cv.getBoundingClientRect(), k = px(), mx = view.x + (e.clientX - r.left) / k, my = view.y + (e.clientY - r.top) / k, s0 = view.s;
-  view.s *= Math.exp(-e.deltaY * 0.0015); clampView();
-  view.x = mx - (mx - view.x) * (s0 / view.s); view.y = my - (my - view.y) * (s0 / view.s);
-  clampView(); draw();
-}, { passive: false });
-cv.addEventListener('mousedown', e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; e.preventDefault(); });
-addEventListener('mouseup', () => { if (drag) setTimeout(() => { drag = null; }); });
-cv.addEventListener('dblclick', () => { Object.assign(view, { s: 1, x: 0, y: 0 }); draw(); });
+const pz = panZoom(cv, view, MW, MH, 5, () => draw());
 cv.addEventListener('mousemove', e => {
-  const r = cv.getBoundingClientRect();
-  if (drag && e.buttons) {
-    drag.moved ||= Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4;
-    view.x = drag.vx - (e.clientX - drag.x) / px(); view.y = drag.vy - (e.clientY - drag.y) / px();
-    clampView(); draw(); tip.hidden = true; return;
-  }
+  if (pz.dragging(e)) { tip.hidden = true; return; }
   const h = hit(e);
   if (JSON.stringify(h) !== JSON.stringify(st.hover)) { st.hover = h; draw(); }
   cv.style.cursor = h ? 'pointer' : view.s > 1 ? 'grab' : 'default';
@@ -200,7 +179,7 @@ cv.addEventListener('mousemove', e => {
 });
 cv.addEventListener('mouseleave', () => { st.hover = null; tip.hidden = true; draw(); });
 cv.addEventListener('click', e => {
-  if (drag?.moved) return;
+  if (pz.moved()) return;
   const h = hit(e); if (!h) return; // empty map: no sound
   if (h.n) { blip(); st.filter = h.n; renderSide(); draw(); } else pick(h.k, true);
 });

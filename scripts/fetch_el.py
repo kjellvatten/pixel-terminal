@@ -9,12 +9,12 @@ import pathlib
 import sys
 import time
 import urllib.parse
-import urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from fetch import get_json as get
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HEADERS = {"User-Agent": "Mozilla/5.0 (pixel-terminal)"}
 AREAS = ("SE1", "SE2", "SE3", "SE4")
 SVK = "https://data.svk.se/api/action/datastore_search"
 FLOWS = "4aa94b88-9f42-4f0a-a6a8-8e47aadc782a"  # "Physical Power Flows", 15 min, updated daily
@@ -30,11 +30,6 @@ EC_NAMES = {  # Energy-Charts neighbour names -> codes used on the map
     "Spain": "ES", "Sweden": "SE", "Switzerland": "CH", "Croatia": "HR", "Romania": "RO", "Belarus": "BY",
     "Russia": "RU", "Ukraine": "UA", "Montenegro": "ME", "Serbia": "RS", "Malta": "MT", "Bulgaria": "BG",
 }
-
-
-def get(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=30) as r:
-        return json.load(r)
 
 
 def prices(day):
@@ -121,17 +116,18 @@ def cbpf_borders(focus, res, borders):
 def europe(day, prev=None):
     """European borders for one complete day. Reuses the live site's copy when it already holds that day,
     because Energy-Charts allows about 2 requests a minute and the job runs every 15 minutes."""
-    if prev and prev.get("date") == day.isoformat():
+    if prev and prev.get("date") == day.isoformat() and not prev.get("partial"):
         return prev
-    borders = {}
+    borders, partial = {}, False
     for i, focus in enumerate(EC_FOCUS):
         if i >= 3:
             time.sleep(31)  # burst of 4, then 2 a minute
         try:
             cbpf_borders(focus, get(f"{EC}?{urllib.parse.urlencode({'country': focus, 'start': day, 'end': day})}"), borders)
         except Exception as e:
+            partial = True  # shown for now, fetched again on the next run
             print(f"skip energy-charts {focus}: {e}", file=sys.stderr)
-    return {"date": day.isoformat(), "borders": borders} if borders else None
+    return {"date": day.isoformat(), "borders": borders, **({"partial": True} if partial else {})} if borders else None
 
 
 def live_europe():

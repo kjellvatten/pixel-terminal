@@ -67,3 +67,33 @@ export function chart(cv) {
   new ResizeObserver(() => p.draw()).observe(cv);
   return p;
 }
+
+// Pixel maps (markets, power flows): wheel zooms around the cursor, drag pans, double-click resets.
+// view = { s, x, y }: zoom factor and top-left corner in map cells. dragging(e) is true mid-drag; moved() tells a drag from a click.
+export function panZoom(cv, view, cols, rows, maxZoom, redraw) {
+  const k = () => (cv.clientWidth / cols) * view.s; // css px per cell
+  const clamp = () => {
+    view.s = Math.min(maxZoom, Math.max(1, view.s));
+    view.x = Math.min(cols - cols / view.s, Math.max(0, view.x));
+    view.y = Math.min(rows - rows / view.s, Math.max(0, view.y));
+  };
+  let drag = null;
+  cv.addEventListener('wheel', e => {
+    if (view.s <= 1 && e.deltaY > 0) return; // fully out: let the page scroll on instead of trapping it
+    e.preventDefault();
+    const r = cv.getBoundingClientRect(), mx = view.x + (e.clientX - r.left) / k(), my = view.y + (e.clientY - r.top) / k(), s0 = view.s;
+    view.s *= Math.exp(-e.deltaY * 0.0015); clamp();
+    view.x = mx - (mx - view.x) * (s0 / view.s); view.y = my - (my - view.y) * (s0 / view.s); // keep the point under the cursor
+    clamp(); redraw();
+  }, { passive: false });
+  cv.addEventListener('mousedown', e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; e.preventDefault(); }); // no text selection while dragging
+  addEventListener('mouseup', () => { if (drag) setTimeout(() => { drag = null; }); }); // after the click event, so it can see `moved`
+  cv.addEventListener('dblclick', () => { Object.assign(view, { s: 1, x: 0, y: 0 }); redraw(); });
+  cv.addEventListener('mousemove', e => {
+    if (!drag || !e.buttons) return;
+    drag.moved ||= Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4;
+    view.x = drag.vx - (e.clientX - drag.x) / k(); view.y = drag.vy - (e.clientY - drag.y) / k();
+    clamp(); redraw();
+  });
+  return { dragging: e => !!(drag && e.buttons), moved: () => !!drag?.moved };
+}
