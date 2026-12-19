@@ -51,29 +51,68 @@ function renderPrices() {
     : `${key}: ${state.sel} averages ${ore(avg(d[state.sel]))} öre/kWh, from ${ore(Math.min(...d[state.sel]))} to ${ore(Math.max(...d[state.sel]))}.`;
 }
 
-/* ---------- flows ---------- */
+/* ---------- flows: every row is clickable (chart below shows it) and hoverable (details) ---------- */
+let rows = [], perSlot = 1; // perSlot: hours per data slot, to turn MW into MWh
+const gwh = c => (c.reduce((a, v) => a + v, 0) * perSlot) / 1000;
+
 function renderFlows() {
   const f = state.data.flows;
-  if (!f) { $('#f-list').innerHTML = '<div class="note">No flow data from Svenska kraftnät.</div>'; fchart.opt = null; fchart.draw(); return; }
-  const s = flowSummary(f.borders), hours = 1 / Math.round(f.t.length / 24); // MW per slot -> MWh; 23- and 25-hour days still round to 15 min or 1 h
-  const gwh = c => (c.reduce((a, v) => a + v, 0) * hours) / 1000;
+  if (!f) { $('#f-list').innerHTML = '<div class="note">No flow data from Svenska kraftnät.</div>'; fchart.set(null); return; }
+  const s = flowSummary(f.borders);
+  perSlot = 1 / Math.round(f.t.length / 24); // 23- and 25-hour days still round to 15 min or 1 h
   const tot = s.total ? gwh(s.total) : 0;
   $('#f-title').textContent = `Import / export · ${f.date}`;
   $('#f-sum').innerHTML = `<span class="big ${tot >= 0 ? 'pos' : 'neg'}">${tot >= 0 ? '+' : ''}${tot.toFixed(1)}</span>
     <span class="dim">GWh net ${tot >= 0 ? 'export' : 'import'} that day</span>`;
-  const rows = [...Object.entries(s.countries).map(([k, c]) => [COUNTRY[k] || k, c]),
-    ...Object.entries(s.internal).map(([k, c]) => [k.replace('-', ' → '), c])];
-  const peak = Math.max(1, ...rows.map(([, c]) => Math.abs(avg(c))));
-  $('#f-list').innerHTML = `<div class="item static head flows"><span>Border</span><span></span><span>Avg MW</span></div>` + rows.map(([name, c], i) => {
-    const v = avg(c), w = (Math.abs(v) / peak) * 50;
-    return `${i === Object.keys(s.countries).length ? '<div class="note">Inside Sweden (positive = southbound)</div>' : ''}
-      <div class="item static flows"><span>${name}</span>
-      <span class="flowbar"><b class="${v >= 0 ? '' : 'imp'}" style="width:${w}%;${v >= 0 ? 'left:50%' : `right:50%`}"></b></span>
-      <span class="${v >= 0 ? 'pos' : 'neg'}">${mw(v)}</span></div>`;
+  rows = [...(s.total ? [{ k: 'total', name: 'All borders (net)', c: s.total, pos: 'export', neg: 'import' }] : []),
+    ...Object.entries(s.countries).map(([k, c]) => ({ k, name: COUNTRY[k] || k, c, pos: `export to ${COUNTRY[k] || k}`, neg: `import from ${COUNTRY[k] || k}` })),
+    ...Object.entries(s.internal).map(([k, c]) => ({ k, name: k.replace('-', ' → '), c, inner: true, pos: 'southbound', neg: 'northbound' }))];
+  if (!rows.some(r => r.k === state.flow)) state.flow = rows[0]?.k;
+  const peak = Math.max(1, ...rows.filter(r => r.k !== 'total').map(r => Math.abs(avg(r.c))));
+  $('#f-list').innerHTML = `<div class="item static head flows"><span>Border</span><span></span><span>Avg MW</span></div>` + rows.map((r, i) => {
+    const v = avg(r.c), w = Math.min(50, (Math.abs(v) / peak) * 50);
+    return `${r.inner && !rows[i - 1].inner ? '<div class="note">Inside Sweden (positive = southbound)</div>' : ''}
+      <button class="item flows${r.k === state.flow ? ' sel' : ''}" data-k="${r.k}" aria-pressed="${r.k === state.flow}"><span>${r.name}</span>
+      <span class="flowbar"><b class="${v >= 0 ? '' : 'imp'}" style="width:${w}%;${v >= 0 ? 'left:50%' : 'right:50%'}"></b></span>
+      <span class="${v >= 0 ? 'pos' : 'neg'}">${mw(v)}</span></button>`;
   }).join('');
-  fchart.opt = s.total && { t: f.t, axis: true, label: i => f.t[i], fmt: mw, now: -1, zero: true, series: [{ c: s.total, col: '#5f8' }] };
-  fchart.draw();
+  renderFlowChart();
 }
+
+function renderFlowChart() {
+  const f = state.data.flows, r = rows.find(x => x.k === state.flow);
+  $('#f-label').textContent = !r ? '' : r.k === 'total' ? "Sweden's net exchange, MW (above zero = export)"
+    : `${r.name}, MW (above zero = ${r.pos})`;
+  fchart.set(r && { t: f.t, axis: true, label: i => f.t[i], fmt: mw, now: -1, zero: true, series: [{ c: r.c, col: r.inner ? '#4fc3f7' : '#5f8' }] });
+}
+
+// hover card for a border: average, range, energy, how much of the day it ran each way, busiest slot
+function flowTip(r) {
+  const f = state.data.flows, e = gwh(r.c), out = r.c.filter(v => v > 0).length / r.c.length;
+  const pk = r.c.reduce((b, v, i) => (Math.abs(v) > Math.abs(r.c[b]) ? i : b), 0);
+  return `<b>${r.name}</b><br>
+    Avg <span class="${avg(r.c) >= 0 ? 'pos' : 'neg'}">${mw(avg(r.c))} MW</span> · low ${mw(Math.min(...r.c))} · high ${mw(Math.max(...r.c))}<br>
+    ${e >= 0 ? '+' : ''}${e.toFixed(1)} GWh net ${e >= 0 ? r.pos : r.neg}<br>
+    ${r.pos[0].toUpperCase() + r.pos.slice(1)} ${Math.round(out * 100)}% of the day<br>
+    <span class="dim">Peak ${mw(r.c[pk])} MW at ${f.t[pk]}</span>`;
+}
+const tip = $('#f-tip'), flowPanel = $('#p-flow');
+$('#f-list').addEventListener('mousemove', e => {
+  const b = e.target.closest('.item[data-k]'), r = b && rows.find(x => x.k === b.dataset.k);
+  if (!r) { tip.hidden = true; return; }
+  if (tip.dataset.k !== r.k) { tip.innerHTML = flowTip(r); tip.dataset.k = r.k; }
+  tip.hidden = false;
+  const box = flowPanel.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
+  tip.style.left = `${Math.min(x + 14, box.width - tip.offsetWidth - 8)}px`;
+  tip.style.top = `${y + 18}px`;
+});
+$('#f-list').addEventListener('mouseleave', () => { tip.hidden = true; tip.dataset.k = ''; });
+$('#f-list').onclick = e => {
+  const b = e.target.closest('.item[data-k]'); if (!b) return;
+  state.flow = b.dataset.k;
+  document.querySelectorAll('#f-list .item[data-k]').forEach(x => { const on = x === b; x.classList.toggle('sel', on); x.setAttribute('aria-pressed', on); });
+  renderFlowChart();
+};
 
 /* ---------- data ---------- */
 function demo() {
@@ -96,11 +135,11 @@ async function load() {
     const r = await fetch('data/el.json', { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     state.data = await r.json();
-    $('#status').innerHTML = `elprisetjustnu.se · Svenska kraftnät · updated ${new Date(state.data.generated).toLocaleString('en-GB', { hour12: false })}`;
+    $('#el-status').innerHTML = `elprisetjustnu.se · Svenska kraftnät · updated ${new Date(state.data.generated).toLocaleString('en-GB', { hour12: false })}`;
   } catch {
     if (state.data) return; // keep what is shown through a failed refresh
     state.data = demo();
-    $('#status').innerHTML = '<span class="neg">Demo data, no feed.</span> <span class="dim">Run scripts/fetch_el.py</span>';
+    $('#el-status').innerHTML = '<span class="neg">Demo data, no feed.</span> <span class="dim">Run scripts/fetch_el.py</span>';
   }
   renderTiles(); renderPrices(); renderFlows();
 }
@@ -113,7 +152,6 @@ document.querySelector('[data-group=day]').onclick = e => {
   const b = e.target.closest('.btn'); if (!b) return;
   state.day = +b.dataset.v; renderPrices();
 };
-setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString('en-GB', { hour12: false }); }, 1000);
 setInterval(() => { if (state.data) { renderTiles(); if (!state.day) renderPrices(); } }, 60e3); // move "now" along
 setInterval(load, 10 * 60e3);
 load();

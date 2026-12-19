@@ -2,44 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PIXEL-TERMINAL · ELECTRICITY</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Silkscreen&family=VT323&display=swap">
-<link rel="stylesheet" href="style.css">
+<!-- the electricity view now lives in index.html; keep old links working -->
+<meta http-equiv="refresh" content="0;url=./#el">
+<script>location.replace('./#el')</script>
 </head>
-<body>
-<header class="bar">
-  <span class="logo">PIXEL<span class="blink">_</span>TERMINAL</span>
-  <nav class="tabs" aria-label="Pages"><a class="btn" href="./">MARKETS</a><a class="btn on" href="el.html" aria-current="page">ELECTRICITY</a></nav>
-  <span class="dot" aria-hidden="true"></span>
-  <span id="status">CONNECTING...</span>
-  <span id="clock"></span>
-</header>
-
-<main class="grid el">
-  <section class="tiles" id="tiles" aria-label="Spot price per bidding area"></section>
-
-  <section class="panel" id="p-price">
-    <h2>Spot price · öre/kWh excl. VAT</h2>
-    <div class="row">
-      <div class="tabs" data-group="day"><button class="btn on" data-v="0">Today</button><button class="btn" data-v="1">Tomorrow</button></div>
-      <span id="legend" class="chips push"></span>
-    </div>
-    <canvas id="pchart" class="px tall"></canvas>
-    <div id="pnote" class="note"></div>
-  </section>
-
-  <section class="panel" id="p-flow">
-    <h2 id="f-title">Import / export</h2>
-    <div class="row" id="f-sum"></div>
-    <div class="fill"><div id="f-list" class="list"></div></div>
-    <div class="dim" id="f-label">Sweden's net exchange, MW (above zero = export)</div>
-    <canvas id="fchart" class="px"></canvas>
-  </section>
-</main>
-
-<script type="module" src="js/el.js"></script>
-</body>
+<body style="background:#050806"></body>
 </html>

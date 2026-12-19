@@ -15,7 +15,7 @@ Settings → Pages → Source: **GitHub Actions**. Pages for a **private** repo 
 
 ## Electricity page
 
-`el.html` (the **ELECTRICITY** switch in the header) shows Swedish spot prices for SE1–SE4 and Sweden's imports and exports. `scripts/fetch_el.py` writes `data/el.json` in the same GitHub job:
+The **ELECTRICITY** switch in the header (`#el`, same page; `el.html` still redirects there) shows Swedish spot prices for SE1–SE4 and Sweden's imports and exports. `scripts/fetch_el.py` writes `data/el.json` in the same GitHub job:
 
 - **Prices:** [elprisetjustnu.se](https://www.elprisetjustnu.se/elpris-api), 15-minute spot prices in öre/kWh excluding VAT and fees. Tomorrow's prices appear after the ~13:00 auction.
 - **Flows:** [Svenska kraftnät open data](https://data.svk.se/), physical flows per border (CC BY 4.0). It is updated daily with a delay of a few days, and fills in the current day as it goes, so the page shows the latest complete day and its date.

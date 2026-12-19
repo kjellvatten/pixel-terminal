@@ -14,18 +14,19 @@
 
 <header class="bar">
   <span class="logo">PIXEL<span class="blink">_</span>TERMINAL</span>
-  <nav class="tabs" aria-label="Pages"><a class="btn on" href="./" aria-current="page">MARKETS</a><a class="btn" href="el.html">ELECTRICITY</a></nav>
+  <nav class="tabs" id="views" aria-label="Pages"><a class="btn on" href="#" data-view="mk" aria-current="page">MARKETS</a><a class="btn" href="#el" data-view="el">ELECTRICITY</a></nav>
   <span class="dot" aria-hidden="true"></span>
-  <span id="status">CONNECTING...</span>
-  <div class="tabs" data-group="range" aria-label="Time range for the whole dashboard">
+  <span id="status" data-for="mk">CONNECTING...</span>
+  <span id="el-status" data-for="el" hidden>CONNECTING...</span>
+  <div class="tabs" data-group="range" data-for="mk" aria-label="Time range for the whole dashboard">
     <button class="btn" data-v="1D">1D</button><button class="btn" data-v="1M">1M</button><button class="btn" data-v="1Y">1Y</button>
   </div>
   <span id="clock"></span>
   <button id="snd" class="btn" aria-pressed="true">SND:ON</button>
 </header>
-<div class="tape" aria-hidden="true"><div id="tape"></div></div>
+<div class="tape" aria-hidden="true" data-for="mk"><div id="tape"></div></div>
 
-<main class="grid">
+<main class="grid" id="v-mk" data-for="mk">
   <section class="panel" id="p-watch">
     <h2>Watchlist</h2>
     <div class="tabs" data-group="filter">
@@ -91,6 +92,29 @@
     <div id="pf-sum" class="row"></div>
     <div id="pf-table" class="list short"></div>
     <canvas id="pf-chart" class="px"></canvas>
+  </section>
+</main>
+
+<main class="grid el" id="v-el" data-for="el" hidden>
+  <section class="tiles" id="tiles" aria-label="Spot price per bidding area"></section>
+
+  <section class="panel" id="p-price">
+    <h2>Spot price · öre/kWh excl. VAT</h2>
+    <div class="row">
+      <div class="tabs" data-group="day"><button class="btn on" data-v="0">Today</button><button class="btn" data-v="1">Tomorrow</button></div>
+      <span id="legend" class="chips push"></span>
+    </div>
+    <canvas id="pchart" class="px tall"></canvas>
+    <div id="pnote" class="note"></div>
+  </section>
+
+  <section class="panel" id="p-flow">
+    <h2 id="f-title">Import / export</h2>
+    <div class="row" id="f-sum"></div>
+    <div class="fill"><div id="f-list" class="list"></div></div>
+    <div class="dim" id="f-label">Sweden's net exchange, MW (above zero = export)</div>
+    <canvas id="fchart" class="px"></canvas>
+    <div id="f-tip" class="tip" hidden></div>
   </section>
 </main>
 
