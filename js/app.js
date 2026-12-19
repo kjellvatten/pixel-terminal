@@ -2,8 +2,7 @@ import { slice, change, convert, parsePortfolio, align, pct } from './lib.js';
 import { LAND } from './worldmap.js';
 
 const $ = s => document.querySelector(s);
-const G = '#33ff66', G2 = '#1fae45', G3 = '#0d4d1f', NEG = '#ff4d4d';
-const PX = 2; // screen pixels per canvas pixel
+const NEG = '#ff5c5c';
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const fmt = v => v == null || !isFinite(v) ? '--' :
@@ -32,7 +31,7 @@ function blip(notes = [660, 990, 1320, 1980]) {
   });
 }
 document.addEventListener('click', e => {
-  const el = e.target.closest('button, .btn, select, canvas');
+  const el = e.target.closest('button, .btn, [role=option], canvas');
   if (!el) return;
   blip();
   if (el.matches('.btn')) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
@@ -44,14 +43,12 @@ $('#snd').onclick = () => {
 };
 $('#snd').textContent = `SND:${sound ? 'ON' : 'OFF'}`;
 
-/* ---------- pixel plot ---------- */
+/* ---------- chart ---------- */
+const rgba = a => `rgba(95,255,136,${a})`;
 class Plot {
   constructor(cv, label = (t, v) => fmt(v)) {
     this.cv = cv; this.ctx = cv.getContext('2d'); this.t = []; this.c = []; this.hx = null; this.label = label;
-    cv.addEventListener('mousemove', e => {
-      const r = cv.getBoundingClientRect();
-      this.hx = Math.floor((e.clientX - r.left) / PX); this.draw(1);
-    });
+    cv.addEventListener('mousemove', e => { this.hx = e.clientX - cv.getBoundingClientRect().left; this.draw(1); });
     cv.addEventListener('mouseleave', () => { this.hx = null; this.draw(1); });
     new ResizeObserver(() => this.draw(1)).observe(cv);
   }
@@ -59,63 +56,87 @@ class Plot {
     this.t = t; this.c = c; this.base = base;
     if (REDUCED) return this.draw(1);
     const t0 = performance.now();
-    const step = now => { const p = Math.min(1, (now - t0) / 600); this.draw(p); if (p < 1) requestAnimationFrame(step); };
+    const step = now => { const p = Math.min(1, (now - t0) / 700); this.draw(1 - (1 - p) ** 3); if (p < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   }
   draw(p) {
-    const { cv, ctx, c } = this;
-    const W = cv.width = Math.max(10, Math.floor(cv.clientWidth / PX));
-    const H = cv.height = Math.max(10, Math.floor(cv.clientHeight / PX));
-    ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = G3; // dotted grid
-    for (let y = 4; y < H; y += 12) for (let x = 0; x < W; x += 3) ctx.fillRect(x, y, 1, 1);
-    for (let x = 6; x < W; x += 24) for (let y = 0; y < H; y += 3) ctx.fillRect(x, y, 1, 1);
-    if (c.length < 2) {
-      ctx.fillStyle = G2; ctx.font = '8px "Press Start 2P"'; ctx.fillText('NO DATA', 4, 14); return;
+    const { cv, ctx, c } = this, dpr = devicePixelRatio || 1;
+    const W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = Math.max(1, W * dpr); cv.height = Math.max(1, H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = rgba(0.1); // dotted guide lines
+    for (let y = H / 4; y < H; y += H / 4) for (let x = 0; x < W; x += 6) ctx.fillRect(x, Math.round(y), 1.5, 1.5);
+    ctx.font = '500 11px Inter, sans-serif';
+    if (c.length < 2) { ctx.fillStyle = '#7a9'; ctx.fillText('No data', 8, 20); return; }
+    const lo = Math.min(...c), hi = Math.max(...c), pad = (hi - lo) * 0.1 || 1, top = 22, bot = H - 8;
+    const X = i => (i * (W - 2)) / (c.length - 1) + 1;
+    const Y = v => bot - ((v - lo + pad) / (hi - lo + 2 * pad)) * (bot - top);
+    const up = c[c.length - 1] >= (this.base ?? c[0]), col = up ? '#5f8' : NEG;
+    if (this.base != null) { // previous close
+      ctx.strokeStyle = 'rgba(207,233,214,.25)'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, Y(this.base)); ctx.lineTo(W, Y(this.base)); ctx.stroke(); ctx.setLineDash([]);
     }
-    const lo = Math.min(...c), hi = Math.max(...c), pad = (hi - lo) * 0.08 || 1;
-    const top = 12, bot = H - 4;
-    const X = i => Math.round((i * (W - 1)) / (c.length - 1));
-    const Y = v => Math.round(bot - ((v - lo + pad) / (hi - lo + 2 * pad)) * (bot - top));
-    const up = c[c.length - 1] >= (this.base ?? c[0]);
-    const col = up ? G : NEG, maxX = Math.floor((W - 1) * p);
-    if (this.base != null && this.base > lo - pad && this.base < hi + pad) { // previous-close line
-      ctx.fillStyle = G2; const by = Y(this.base);
-      for (let x = 0; x < W; x += 4) ctx.fillRect(x, by, 2, 1);
-    }
-    // line (Bresenham between points) + dithered area underneath
-    const ys = new Array(W).fill(null);
-    for (let i = 1; i < c.length; i++) {
-      let x0 = X(i - 1), y0 = Y(c[i - 1]); const x1 = X(i), y1 = Y(c[i]);
-      const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-      let err = dx + dy;
-      for (;;) {
-        if (x0 <= maxX) { ctx.fillStyle = col; ctx.fillRect(x0, y0, 1, 1); if (ys[x0] == null || y0 < ys[x0]) ys[x0] = y0; }
-        if (x0 === x1 && y0 === y1) break;
-        const e2 = 2 * err;
-        if (e2 >= dy) { err += dy; x0 += 1; }
-        if (e2 <= dx) { err += dx; y0 += sy; }
-      }
-    }
-    ctx.fillStyle = up ? 'rgba(51,255,102,.35)' : 'rgba(255,77,77,.35)';
-    ys.forEach((y, x) => { if (y != null) for (let yy = y + 2; yy < H; yy++) if ((x + yy) % 2 === 0) ctx.fillRect(x, yy, 1, 1); });
-    ctx.font = '8px "Press Start 2P"'; ctx.fillStyle = G2;
-    ctx.fillText(fmt(hi), 2, 9); ctx.fillText(fmt(lo), 2, H - 2);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W * p, H); ctx.clip();
+    const line = new Path2D(); c.forEach((v, i) => (i ? line.lineTo(X(i), Y(v)) : line.moveTo(X(i), Y(v))));
+    const area = new Path2D(line); area.lineTo(X(c.length - 1), H); area.lineTo(X(0), H); area.closePath();
+    const g = ctx.createLinearGradient(0, top, 0, H);
+    g.addColorStop(0, up ? rgba(0.28) : 'rgba(255,92,92,.25)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fill(area);
+    Object.assign(ctx, { strokeStyle: col, lineWidth: 2, lineJoin: 'round', shadowColor: col, shadowBlur: 10 });
+    ctx.stroke(line); ctx.restore();
+    ctx.fillStyle = 'rgba(207,233,214,.5)';
+    ctx.fillText(fmt(hi), 6, 14); ctx.fillText(fmt(lo), 6, H - 6);
     if (this.hx != null && p === 1) { // crosshair readout
-      const i = Math.max(0, Math.min(c.length - 1, Math.round((this.hx / (W - 1)) * (c.length - 1)))), x = X(i), y = Y(c[i]);
-      ctx.fillStyle = G2; for (let yy = 0; yy < H; yy += 2) ctx.fillRect(x, yy, 1, 1);
-      ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, y - 1, 3, 3);
-      const txt = this.label(this.t[i], c[i]), w = ctx.measureText(txt).width + 6;
-      const tx = Math.min(Math.max(0, x - w / 2), W - w);
-      ctx.fillStyle = '#020a04'; ctx.fillRect(tx, 0, w, 11); ctx.fillStyle = G; ctx.fillText(txt, tx + 3, 9);
+      const i = Math.max(0, Math.min(c.length - 1, Math.round(((this.hx - 1) / (W - 2)) * (c.length - 1)))), x = X(i), y = Y(c[i]);
+      ctx.strokeStyle = 'rgba(207,233,214,.3)'; ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); ctx.setLineDash([]);
+      Object.assign(ctx, { fillStyle: '#eafff0', shadowColor: col, shadowBlur: 12 });
+      ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+      const txt = this.label(this.t[i], c[i]), w = ctx.measureText(txt).width + 16, tx = Math.min(Math.max(0, x - w / 2), W - w);
+      ctx.fillStyle = 'rgba(10,20,13,.92)'; ctx.strokeStyle = rgba(0.35);
+      ctx.beginPath(); ctx.roundRect(tx, 0, w, 18, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#eafff0'; ctx.fillText(txt, tx + 8, 13);
     }
   }
 }
 const tlabel = range => (t, v) => {
   const d = new Date(t * 1000);
-  return `${range === '1D' ? d.toTimeString().slice(0, 5) : d.toISOString().slice(0, 10)} ${fmt(v)}`;
+  return `${range === '1D' ? d.toTimeString().slice(0, 5) : d.toISOString().slice(0, 10)}  ${fmt(v)}`;
 };
 const main = new Plot($('#chart')), fxPlot = new Plot($('#fx-chart')), pfPlot = new Plot($('#pf-chart'));
+
+/* ---------- custom dropdown: styled menu driving a hidden native <select> ---------- */
+function dropdown(sel) {
+  const wrap = document.createElement('div'), btn = document.createElement('button'), menu = document.createElement('div');
+  wrap.className = `dd ${sel.className}`; btn.className = 'ddb'; btn.type = 'button'; menu.className = 'menu'; menu.hidden = true;
+  btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-label', sel.getAttribute('aria-label') || ''); menu.setAttribute('role', 'listbox');
+  sel.hidden = true; sel.after(wrap); wrap.append(btn, menu);
+  const sync = () => { btn.innerHTML = `${esc(sel.value)}<span class="caret">▾</span>`; };
+  const opts = () => [...menu.querySelectorAll('[role=option]')];
+  const close = (focus = true) => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (focus) btn.focus(); };
+  const open = () => {
+    menu.innerHTML = [...sel.options].map(o =>
+      `<div role="option" tabindex="-1" data-v="${esc(o.value)}" aria-selected="${o.selected}">${esc(o.text)}</div>`).join('');
+    menu.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    (menu.querySelector('[aria-selected=true]') || opts()[0])?.focus({ preventScroll: false });
+  };
+  const pick = v => { sel.value = v; sync(); sel.dispatchEvent(new Event('change')); close(); };
+  btn.onclick = () => (menu.hidden ? open() : close());
+  btn.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); } };
+  menu.onclick = e => { const o = e.target.closest('[role=option]'); if (o) pick(o.dataset.v); };
+  menu.onkeydown = e => {
+    const list = opts(), i = list.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].focus(); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (list[i]) pick(list[i].dataset.v); }
+    else if (e.key === 'Escape' || e.key === 'Tab') close(e.key === 'Escape');
+    else if (e.key.length === 1) list.find(o => o.textContent.startsWith(e.key.toUpperCase()))?.focus();
+  };
+  document.addEventListener('click', e => { if (!menu.hidden && !wrap.contains(e.target)) close(false); });
+  new MutationObserver(sync).observe(sel, { childList: true }); // options are refilled on every render
+  sync();
+}
+document.querySelectorAll('select').forEach(dropdown);
 
 /* ---------- tabs ---------- */
 document.querySelectorAll('.tabs').forEach(g => g.addEventListener('click', e => {
@@ -137,7 +158,7 @@ function renderList() {
     const ch = change(q, state.range);
     return `<button class="item${s === state.sel ? ' sel' : ''}" data-s="${esc(s)}">
       <span>${esc(q.n || s)}<br><small>${esc(s)}</small></span><span>${fmt(q.price)}</span><span class="${cls(ch)}">${sign(ch)}</span></button>`;
-  }).join('') || '<div class="dim">NO MATCH</div>';
+  }).join('') || '<div class="dim">No match</div>';
 }
 $('#list').onclick = e => { const b = e.target.closest('.item'); if (b) select(b.dataset.s); };
 
@@ -154,56 +175,93 @@ function renderChart() {
   if (!q) return;
   const sym = state.quotes[state.sel] ? state.sel : Object.keys(state.quotes)[0];
   const s = slice(q, state.range), ch = change(q, state.range);
-  $('#c-title').textContent = `> ${q.n || sym} [${sym}] ${q.currency || ''}`;
+  $('#c-title').textContent = `${q.n || sym} · ${sym} ${q.currency ? '· ' + q.currency : ''}`;
   $('#c-price').textContent = fmt(q.price);
   $('#c-chg').className = cls(ch); $('#c-chg').textContent = `${sign(ch)} ${state.range}`;
   main.label = tlabel(state.range);
   main.set(s.t, s.c, state.range === '1D' ? q.prev : null);
 }
 
-/* ---------- world map ---------- */
-const MW = LAND[0].length, MH = LAND.length, CELL = 3;
+/* ---------- world map: wheel to zoom, drag to pan, double-click to reset ---------- */
+const MW = LAND[0].length, MH = LAND.length;
 const mapCv = $('#map'), mapCtx = mapCv.getContext('2d');
-mapCv.width = MW * CELL; mapCv.height = MH * CELL;
+const view = { s: 1, x: 0, y: 0 }; // zoom factor and top-left corner, in map cells
 const cellOf = q => [Math.floor(((q.lon + 180) / 360) * MW), Math.floor(((84 - q.lat) / 144) * MH)];
+const mapIndexes = () => Object.entries(state.quotes).filter(([, q]) => q.kind === 'index' && q.lat != null);
 let blinkOn = true, mapHover = null;
+function clampView() {
+  view.s = Math.min(6, Math.max(1, view.s));
+  view.x = Math.min(MW - MW / view.s, Math.max(0, view.x));
+  view.y = Math.min(MH - MH / view.s, Math.max(0, view.y));
+}
 function drawMap() {
-  mapCtx.clearRect(0, 0, mapCv.width, mapCv.height);
-  mapCtx.fillStyle = G3;
-  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (LAND[y][x] === '#') mapCtx.fillRect(x * CELL, y * CELL, 2, 2);
+  const dpr = devicePixelRatio || 1, W = mapCv.clientWidth, H = mapCv.clientHeight;
+  mapCv.width = Math.max(1, W * dpr); mapCv.height = Math.max(1, H * dpr);
+  const k = (W / MW) * view.s, ctx = mapCtx; // css px per cell
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const sx = x => (x - view.x) * k, sy = y => (y - view.y) * k, dot = Math.max(1, k * 0.7);
+  ctx.fillStyle = 'rgba(95,255,136,.2)';
+  const x0 = Math.floor(view.x), y0 = Math.floor(view.y), x1 = Math.ceil(view.x + MW / view.s), y1 = Math.ceil(view.y + MH / view.s);
+  for (let y = y0; y < Math.min(MH, y1); y++) for (let x = x0; x < Math.min(MW, x1); x++)
+    if (LAND[y][x] === '#') ctx.fillRect(sx(x), sy(y), dot, dot);
+  ctx.font = '500 11px Inter, sans-serif';
   for (const [s, q] of mapIndexes()) {
-    const [cx, cy] = cellOf(q), ch = change(q, state.mapRange);
-    const a = Math.min(1, 0.35 + Math.abs(ch) / (state.mapRange === '1D' ? 2 : 20));
-    mapCtx.fillStyle = ch >= 0 ? `rgba(51,255,102,${a})` : `rgba(255,77,77,${a})`;
+    const [cx, cy] = cellOf(q), ch = change(q, state.mapRange), col = ch >= 0 ? '95,255,136' : '255,92,92';
     const big = s === mapHover || (blinkOn && Math.abs(ch) >= (state.mapRange === '1D' ? 1 : 10));
-    const r = big ? 2 : 1;
-    mapCtx.fillRect((cx - r) * CELL, (cy - r) * CELL, (2 * r + 1) * CELL - 1, (2 * r + 1) * CELL - 1);
+    const a = Math.min(1, 0.45 + Math.abs(ch) / (state.mapRange === '1D' ? 2 : 20)), r = Math.min(7, Math.max(3.5, k * 1.2)) * (big ? 1.5 : 1);
+    const px = sx(cx + 0.5), py = sy(cy + 0.5);
+    Object.assign(ctx, { fillStyle: `rgba(${col},${a})`, shadowColor: `rgb(${col})`, shadowBlur: big ? 14 : 6 });
+    ctx.fillRect(Math.round(px - r), Math.round(py - r), Math.round(2 * r), Math.round(2 * r));
+    ctx.shadowBlur = 0;
+    if (view.s >= 2) { ctx.fillStyle = 'rgba(234,255,240,.85)'; ctx.fillText(`${q.n} ${sign(ch)}`, px + r + 4, py + 4); }
   }
 }
-const mapIndexes = () => Object.entries(state.quotes).filter(([, q]) => q.kind === 'index' && q.lat != null);
-function nearestIndex(e) {
+function mapPoint(e) { // mouse position in map cells
   const r = mapCv.getBoundingClientRect();
-  const mx = ((e.clientX - r.left) / r.width) * MW, my = ((e.clientY - r.top) / r.height) * MH;
-  let best = null, bd = 4;
+  return [view.x + ((e.clientX - r.left) / r.width) * (MW / view.s), view.y + ((e.clientY - r.top) / r.height) * (MH / view.s)];
+}
+function nearestIndex(e) {
+  const [mx, my] = mapPoint(e);
+  let best = null, bd = 4 / view.s + 0.8;
   for (const [s, q] of mapIndexes()) {
     const [cx, cy] = cellOf(q), d = Math.hypot(cx + 0.5 - mx, cy + 0.5 - my);
     if (d < bd) { bd = d; best = s; }
   }
   return best;
 }
+let drag = null;
+mapCv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const [mx, my] = mapPoint(e), s0 = view.s;
+  view.s *= Math.exp(-e.deltaY * 0.0015); clampView();
+  view.x = mx - (mx - view.x) * (s0 / view.s); view.y = my - (my - view.y) * (s0 / view.s); // keep the point under the cursor
+  clampView(); drawMap();
+}, { passive: false });
+mapCv.addEventListener('mousedown', e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; });
+addEventListener('mouseup', () => { if (drag) setTimeout(() => { drag = null; }); });
+mapCv.addEventListener('dblclick', () => { Object.assign(view, { s: 1, x: 0, y: 0 }); drawMap(); });
 mapCv.addEventListener('mousemove', e => {
-  const s = nearestIndex(e), tip = $('#maptip');
+  const tip = $('#maptip'), r = mapCv.getBoundingClientRect();
+  if (drag && e.buttons) {
+    const cell = r.width / (MW / view.s);
+    drag.moved ||= Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4;
+    view.x = drag.vx - (e.clientX - drag.x) / cell; view.y = drag.vy - (e.clientY - drag.y) / cell;
+    clampView(); drawMap(); tip.hidden = true; return;
+  }
+  const s = nearestIndex(e);
   if (s !== mapHover) { mapHover = s; drawMap(); }
+  mapCv.style.cursor = s ? 'pointer' : view.s > 1 ? 'grab' : 'default';
   if (!s) { tip.hidden = true; return; }
-  const q = state.quotes[s], ch = change(q, state.mapRange), r = mapCv.getBoundingClientRect();
-  tip.innerHTML = `${esc(q.n)} ${fmt(q.price)} <span class="${cls(ch)}">${sign(ch)}</span>`;
+  const q = state.quotes[s], ch = change(q, state.mapRange);
+  tip.innerHTML = `${esc(q.n)} <b>${fmt(q.price)}</b> <span class="${cls(ch)}">${sign(ch)}</span>`;
   tip.hidden = false;
-  tip.style.left = `${Math.min(e.clientX - r.left + 12, r.width - tip.offsetWidth)}px`;
-  tip.style.top = `${e.clientY - r.top + 12}px`;
+  tip.style.left = `${Math.min(e.clientX - r.left + 14, r.width - tip.offsetWidth)}px`;
+  tip.style.top = `${e.clientY - r.top + 14}px`;
 });
 mapCv.addEventListener('mouseleave', () => { mapHover = null; $('#maptip').hidden = true; drawMap(); });
-mapCv.addEventListener('click', e => { const s = nearestIndex(e); if (s) select(s); });
-if (!REDUCED) setInterval(() => { blinkOn = !blinkOn; drawMap(); }, 600);
+mapCv.addEventListener('click', e => { if (drag?.moved) return; const s = nearestIndex(e); if (s) select(s); });
+new ResizeObserver(drawMap).observe(mapCv);
+if (!REDUCED) setInterval(() => { blinkOn = !blinkOn; drawMap(); }, 700);
 
 function renderMapList() {
   const rows = mapIndexes().map(([s, q]) => [s, q, change(q, state.mapRange)]).sort((a, b) => b[2] - a[2]);
@@ -266,7 +324,7 @@ function renderPortfolio() {
   fillSelect($('#pf-base'), state.base, curs);
   const { holdings } = parsePortfolio(state.pf);
   if (!holdings.length) {
-    $('#pf-sum').innerHTML = '<span class="dim">NO HOLDINGS. PRESS IMPORT / EDIT OR LOAD CSV.</span>';
+    $('#pf-sum').innerHTML = '<span class="dim">No holdings yet. Press Import / edit or Load CSV.</span>';
     $('#pf-table').innerHTML = ''; pfPlot.set([], []); return;
   }
   let total = 0, day = 0, pl = 0, plKnown = false;
@@ -335,46 +393,31 @@ async function load() {
     const changed = JSON.stringify(Object.keys(data.quotes)) !== JSON.stringify(Object.keys(state.quotes)) || data.generated !== state.generated;
     Object.assign(state, { quotes: data.quotes, demo: false, generated: data.generated });
     const age = (Date.now() - new Date(data.generated)) / 60000;
-    $('#status').innerHTML = `FEED: YAHOO FINANCE · UPDATED ${new Date(data.generated).toLocaleString('en-GB', { hour12: false })}` +
-      (age > 120 ? ' <span class="neg">STALE</span>' : '') + (data.failed?.length ? ` <span class="dim">(${data.failed.length} MISSING)</span>` : '');
+    $('#status').innerHTML = `Yahoo Finance · updated ${new Date(data.generated).toLocaleString('en-GB', { hour12: false })}` +
+      (age > 120 ? ' <span class="neg">stale</span>' : '') + (data.failed?.length ? ` <span class="dim">(${data.failed.length} missing)</span>` : '');
     if (changed) { render(); document.querySelectorAll('.panel').forEach(p => p.classList.add('glitch')); }
   } catch {
     if (state.demo) return;
     state.quotes = demoData(await (await fetch('symbols.json')).json()); state.demo = true;
-    $('#status').innerHTML = '<span class="neg">DEMO DATA - NO FEED.</span> <span class="dim">RUN scripts/fetch.py</span>';
+    $('#status').innerHTML = '<span class="neg">Demo data, no feed.</span> <span class="dim">Run scripts/fetch.py</span>';
     render();
   }
 }
 
 function render() { renderList(); renderTape(); renderChart(); drawMap(); renderMapList(); renderFx(); renderPortfolio(); }
 
-/* ---------- clock, cursor effects, boot ---------- */
+/* ---------- clock, cursor-lit background, boot ---------- */
 setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString('en-GB', { hour12: false }); }, 1000);
 document.querySelectorAll('.panel').forEach(p => p.addEventListener('animationend', () => p.classList.remove('glitch')));
 
-if (!REDUCED) {
-  const dots = Array.from({ length: 6 }, () => $('#trail').appendChild(document.createElement('i')));
-  const pos = dots.map(() => ({ x: -20, y: -20 }));
-  let mx = -20, my = -20, hovered = null;
-  document.addEventListener('mousemove', e => {
-    mx = e.clientX; my = e.clientY;
-    const p = e.target.closest('.panel');
-    if (hovered && hovered !== p) hovered.style.transform = '';
-    hovered = p;
-    if (p) {
-      const r = p.getBoundingClientRect(), dx = (mx - r.left) / r.width - 0.5, dy = (my - r.top) / r.height - 0.5;
-      p.style.setProperty('--mx', `${mx - r.left}px`); p.style.setProperty('--my', `${my - r.top}px`);
-      p.style.transform = `perspective(1200px) rotateY(${dx * 2}deg) rotateX(${-dy * 2}deg)`;
-    }
-  });
+if (!REDUCED) { // the background (dot grid + glow) follows the cursor; panels stay still
+  let tx = innerWidth / 2, ty = innerHeight / 3, x = tx, y = ty;
+  addEventListener('mousemove', e => { tx = e.clientX; ty = e.clientY; });
   (function tick() {
-    pos.forEach((d, i) => {
-      const lead = i ? pos[i - 1] : { x: mx, y: my };
-      d.x += (lead.x - d.x) * 0.45; d.y += (lead.y - d.y) * 0.45;
-      // snap to an 8px grid for the pixel look
-      dots[i].style.transform = `translate(${Math.round(d.x / 8) * 8 + 8}px, ${Math.round(d.y / 8) * 8 + 8}px)`;
-      dots[i].style.opacity = String(0.7 - i * 0.1);
-    });
+    x += (tx - x) * 0.12; y += (ty - y) * 0.12;
+    const s = document.body.style;
+    s.setProperty('--gx', `${x}px`); s.setProperty('--gy', `${y}px`);
+    s.setProperty('--bx', `${((x / innerWidth) - 0.5) * -24}px`); s.setProperty('--by', `${((y / innerHeight) - 0.5) * -24}px`);
     requestAnimationFrame(tick);
   })();
 }
@@ -384,9 +427,9 @@ const endBoot = () => boot.classList.add('gone');
 boot.onclick = endBoot;
 if (REDUCED) endBoot();
 else {
-  const lines = ['PIXEL-TERMINAL BIOS v1.0', 'MEM CHECK ........ 640K OK', 'LINK: YAHOO FINANCE', 'LOADING MARKET FEED ...', 'READY_'];
+  const lines = ['PIXEL_TERMINAL', 'Connecting to market feed…', 'Ready'];
   let i = 0;
-  const step = () => { boot.textContent += `${lines[i++]}\n`; if (i < lines.length) setTimeout(step, 220); else setTimeout(endBoot, 400); };
+  const step = () => { boot.innerHTML += `<div>${lines[i++]}</div>`; if (i < lines.length) setTimeout(step, 180); else setTimeout(endBoot, 350); };
   step();
 }
 
