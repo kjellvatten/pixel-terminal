@@ -96,8 +96,11 @@ h2 { font: 600 12px/1 Inter, sans-serif; margin: 0 0 14px; color: var(--dim); le
 .btn.primary:hover { background: #8fffb0; color: #04140a; }
 #pf-sym { width: 130px; } #pf-qty, #pf-when { width: 140px; }
 input[type=date] { color-scheme: dark; }
+input[type=number] { appearance: textfield; -moz-appearance: textfield; } /* browser spinner arrows clash with the theme */
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .tabs .btn.on { background: var(--g); color: #04140a; font-weight: 600; box-shadow: 0 0 14px rgba(var(--g-rgb), .4); }
 
+[hidden] { display: none !important; }
 .btn {
   font: 500 12px Inter, sans-serif; color: var(--text); cursor: pointer; display: inline-block;
   padding: 7px 12px; border-radius: 8px; background: rgba(0, 0, 0, .3); border: 1px solid var(--line2);
@@ -132,6 +135,7 @@ textarea { width: 100%; resize: vertical; font: 18px/1.2 VT323, monospace; }
   border: 1px solid var(--line2); box-shadow: 0 14px 34px rgba(0, 0, 0, .6); animation: drop .14s ease-out;
 }
 .push .menu, .dd.push .menu { left: auto; right: 0; }
+#pf-syms { min-width: 100%; white-space: nowrap; }
 @keyframes drop { from { opacity: 0; transform: translateY(-4px) } }
 [role=option] { padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; }
 [role=option]:hover, [role=option]:focus { background: rgba(var(--g-rgb), .14); color: var(--hi); outline: none; }
